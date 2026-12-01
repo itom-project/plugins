@@ -20,21 +20,35 @@ set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR} ${CMAKE_CURRENT
 
 find_package(ITOM_SDK COMPONENTS dataobject itomCommonLib itomCommonQtLib REQUIRED)
 
-# Require minimal OpenCV modules and probe optional ones (OpenCV 5 may not provide
-# every module; enable source files conditionally).
-# calib3d and features2d are standard OpenCV modules that ship with every
-# regular OpenCV 3.0 - 5.0 distribution, so no optional detection is needed.
-# They are NOT requested as explicit COMPONENTS here on purpose: OpenCV 5.0
-# (and other "world" builds) only export the bundled opencv_world target and
-# would fail a `REQUIRED COMPONENTS calib3d features2d` check even though the
-# functionality is present. Requesting only core/imgproc resolves OpenCV_LIBS
-# and OpenCV_INCLUDE_DIRS correctly for both component-based and world builds.
+# core and imgproc are required by every OpenCV version.
 find_package(OpenCV REQUIRED COMPONENTS core imgproc)
 
 # Verify OpenCV version is 3.0 or higher
 if(OpenCV_VERSION VERSION_LESS "3.0")
     message(FATAL_ERROR "OpenCV version ${OpenCV_VERSION} found, but version 3.0 or higher is required (supports 3.x, 4.x, and 5.0+)")
 endif()
+
+# calib3d.cpp and features2d.cpp need further modules, whose names differ between
+# OpenCV versions:
+#   OpenCV 3.x / 4.x: calib3d, features2d, flann
+#   OpenCV 5.x:       calib, 3d (5.0) or geometry (5.1+), objdetect
+#                     (findChessboardCorners), features, flann
+# Only the modules that exist in the found OpenCV are requested (OpenCV_LIB_COMPONENTS
+# lists them, also for "world" builds). OpenCV_LIBS then contains all needed modules.
+if(OpenCV_VERSION VERSION_LESS "5.0")
+    set(_OPENCV_EXTRA_MODULES calib3d features2d flann)
+else()
+    set(_OPENCV_EXTRA_MODULES calib 3d geometry objdetect features flann)
+endif()
+
+set(_OPENCV_FOUND_EXTRA_MODULES)
+foreach(_module ${_OPENCV_EXTRA_MODULES})
+    if(";${OpenCV_LIB_COMPONENTS};" MATCHES ";opencv_${_module};")
+        list(APPEND _OPENCV_FOUND_EXTRA_MODULES ${_module})
+    endif()
+endforeach()
+
+find_package(OpenCV REQUIRED COMPONENTS core imgproc ${_OPENCV_FOUND_EXTRA_MODULES})
 
 if(DEFINED OpenCV_INCLUDE_DIRS)
     include_directories(${OpenCV_INCLUDE_DIRS})
@@ -87,7 +101,7 @@ add_library(${target_name} SHARED ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_U
 # Qt: enable all automoc, autouic and autorcc.
 set_target_properties(${target_name} PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
-target_link_libraries(${target_name} ${ITOM_SDK_LIBRARIES} ${OPENCV_LINK_LIBS} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES})
+target_link_libraries(${target_name} ${ITOM_SDK_LIBRARIES} ${OpenCV_LIBS} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES})
 
 # translation
 set(FILES_TO_TRANSLATE ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_UI})
