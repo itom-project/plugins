@@ -48,7 +48,8 @@ Skeletons: `itom/pluginTemplates` in the core repository.
 
 ## Build
 
-Plugins are built as part of `itomProject` with `BUILD_ITOM_PLUGINS=ON`.
+Plugins are built as part of `itomProject` with `BUILD_ITOM_PLUGINS=ON` (default: `OFF`,
+so it must be set explicitly).
 Build only the plugin target you changed:
 
 ```powershell
