@@ -3,7 +3,7 @@ macro(itom_plugin_option PLUGIN_ID)
 
     set(PLUGINS_LIST    # Legend: X = OFF, D = Default, S = Setup, T = Test
     "+-------------------------------+-----------------------------------+"
-    "| **Plugin**                    |  Win  | macOS | Ubu2404 | Rasbian |"
+    "| **Plugin**                    |  Win  | macOS | Ubu2604 | Rasbian |"
     "+===============================+===================================+"
     "| PLUGIN_LIBUSB                 |   S   |   D   |    D    |    D    |"
     "+-------------------------------+-----------------------------------+"
