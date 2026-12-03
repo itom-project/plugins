@@ -20,6 +20,9 @@
 *********************************************************************** */
 
 #include "dicPrivate.h"
+#include <vector>
+#include <cmath>
+#include "opencv2/core/core.hpp"
 #include <qvector.h>
 
 #include "common/param.h"
@@ -71,19 +74,34 @@ ito::RetVal doCalcInitialGuessFFTMScale(ito::DataObject *imgInRef, ito::DataObje
             sizesy.push_back(pow(2.0, n));
     }
 
-    int nruns = std::max(sizesx.size(), sizesy.size());
+    // 2026: guard against subsets too close to the border for any FFT region (former out-of-bounds access)
+    if (sizesx.size() == 0 || sizesy.size() == 0)
+    {
+        estCenter[0] = 0.0;
+        estCenter[1] = 0.0;
+        correlCoeffRet = 0.0;
+        return ito::RetVal(ito::retWarning, 0, "initial guess: subset too close to the image border, zero initial guess used");
+    }
+
+    int nruns = (std::max)(sizesx.size(), sizesy.size());
     std::vector<float> cccoeffs;
 
     cccoeffs.resize(nruns * 4);
     float meanx = 0, meany = 0;
     for (int nr = 0; nr < nruns; nr++)
     {
-        int idxx = std::min<int>(nr, sizesx.size());
-        int idxy = std::min<int>(nr, sizesy.size());
+        // 2026: index of the last element (was size(), i.e. one past the end -> random region sizes)
+        int idxx = (std::min)(nr, (int)sizesx.size() - 1);
+        int idxy = (std::min)(nr, (int)sizesy.size() - 1);
         int x0 = ceil(thisCell->cx - sizesx[idxx] / 2.0);
         int x1 = ceil(thisCell->cx + sizesx[idxx] / 2.0);
         int y0 = ceil(thisCell->cy - sizesy[idxy] / 2.0);
         int y1 = ceil(thisCell->cy + sizesy[idxy] / 2.0);
+        // 2026: keep the region inside the image (non power-of-two subset sizes)
+        x0 = (std::max)(x0, 0);
+        y0 = (std::max)(y0, 0);
+        x1 = (std::min)(x1, imgsx);
+        y1 = (std::min)(y1, imgsy);
 
         ito::DataObject imgDef, imgRef;
         imgInDef->at(ito::Range(y0, y1), ito::Range(x0, x1)).copyTo(imgDef);
@@ -118,19 +136,17 @@ ito::RetVal doCalcInitialGuessFFTMScale(ito::DataObject *imgInRef, ito::DataObje
         cv::Scalar fsum = cv::sum(*values);
         ito::dObjHelper::maxValue(&imgRef, maxVal, position);
 
-        if (position[1] > ((x1 - x0) / 2.0))
-            //estCenter[0] = -1.0 * (position[1] - (thisCell->x1 - thisCell->x0));
-            cccoeffs[nr * 4 + 1] = -1.0 * ((int)position[1] - (x1 - x0));
+        // 2026: dObjHelper::maxValue returns (plane, row, column), i.e. position[1] is y and position[2] is x.
+        // x and y were swapped before (the initial guess of (0.3, 0.7) was (1, 0) instead of (0, 1)).
+        if (position[2] > ((x1 - x0) / 2.0))
+            cccoeffs[nr * 4 + 1] = -1.0 * ((int)position[2] - (x1 - x0));
         else
-            //estCenter[0] = -1.0 * position[1];
-            cccoeffs[nr * 4 + 1] = -1.0 * (int)position[1];
+            cccoeffs[nr * 4 + 1] = -1.0 * (int)position[2];
 
-        if (position[2] > ((y1 - y0) / 2.0))
-            //estCenter[1] = -1.0 * (position[2] - (thisCell->y1 - thisCell->y0));
-            cccoeffs[nr * 4 + 2] = -1.0 * ((int)position[2] - (y1 - y0));
+        if (position[1] > ((y1 - y0) / 2.0))
+            cccoeffs[nr * 4 + 2] = -1.0 * ((int)position[1] - (y1 - y0));
         else
-            //estCenter[1] = -1.0 * position[2];
-            cccoeffs[nr * 4 + 2] = -1.0 * (int)position[2];
+            cccoeffs[nr * 4 + 2] = -1.0 * (int)position[1];
 
         //correlCoeffRet = sqrt(maxVal);
         float divisor = fsum[0] / (imgRef.getSize(0) * imgRef.getSize(1));
@@ -152,7 +168,7 @@ ito::RetVal doCalcInitialGuessFFTMScale(ito::DataObject *imgInRef, ito::DataObje
             cccoeffs[nr * 4] = 0;
         else if (cccoeffs[nr * 4] > maxcorr)
         {
-            maxcorr = cccoeffs[nr * 3];
+            maxcorr = cccoeffs[nr * 4];     // 2026: was nr * 3
             bestidx = nr;
         }
     }
@@ -226,15 +242,16 @@ ito::RetVal doCalcInitialGuessFFT(ito::DataObject *imgInRef, ito::DataObject *im
     else
         estCenter[1] = thisCell->cy - position[2];
     */
-    if (position[1] > ((thisCell->x1 - thisCell->x0) / 2.0))
-        estCenter[0] = -1.0 * (position[1] - (thisCell->x1 - thisCell->x0));
+    // 2026: position = (plane, row, column) -> x from position[2], y from position[1] (were swapped)
+    if (position[2] > ((thisCell->x1 - thisCell->x0) / 2.0))
+        estCenter[0] = -1.0 * ((int)position[2] - (thisCell->x1 - thisCell->x0));
     else
-        estCenter[0] = -1.0 * position[1];
+        estCenter[0] = -1.0 * (int)position[2];
 
-    if (position[2] > ((thisCell->y1 - thisCell->y0) / 2.0))
-        estCenter[1] = -1.0 * (position[2] - (thisCell->y1 - thisCell->y0));
+    if (position[1] > ((thisCell->y1 - thisCell->y0) / 2.0))
+        estCenter[1] = -1.0 * ((int)position[1] - (thisCell->y1 - thisCell->y0));
     else
-        estCenter[1] = -1.0 * position[2];
+        estCenter[1] = -1.0 * (int)position[1];
 
     correlCoeffRet = sqrt(maxVal);
 
@@ -543,3 +560,130 @@ ito::RetVal DIC::DICInitialGuessParams(QVector<ito::Param> *paramsMand, QVector<
 }
 
 //----------------------------------------------------------------------------------------------------------------------------------
+
+//----------------------------------------------------------------------------------------------------------------------------------
+/*! \brief   Integer-pixel initial guess by FFT cross-correlation (OpenCV), single- or multi-scale.
+    \detail  Same procedure as doCalcInitialGuessFFTMScale (cross-correlation F_ref * conj(F_def) of the reference and
+             deformed image in regions centred at the subset: the subset size and powers of two up to maxSize; the
+             region whose shift agrees with the mean shift and has the highest peak-to-mean ratio wins), but computed
+             directly with OpenCV on raw image buffers. No ito::DataObject is created or shared, so the function is
+             thread-safe and is called in parallel over the subsets / cells.
+    \param[in]  imgRef          reference image (CV_32F header on the image buffer)
+    \param[in]  imgDef          deformed image (CV_32F, same size)
+    \param[in]  thisCell        subset / cell (centre cx, cy and bounds x0, x1, y0, y1)
+    \param[in]  multiScale      false: subset-size region only (initialGuessType 3), true: multi-scale (type 4)
+    \param[in]  maxSize         largest region size (power of two)
+    \param[out] estCenter       integer displacement estimate (x, y)
+    \param[out] correlCoeffRet  peak-to-mean ratio of the chosen correlation
+    \return     ito::retOk, or a warning if no region fits into the image (zero guess)
+    \date 12.2026
+*/
+ito::RetVal doCalcInitialGuessCV(const cv::Mat &imgRef, const cv::Mat &imgDef, const cell &thisCell, const bool multiScale,
+    const int maxSize, ito::float64 estCenter[2], ito::float64 &correlCoeffRet)
+{
+    const int imgsx = imgRef.cols;
+    const int imgsy = imgRef.rows;
+    const int sizex = (std::max)(16, (int)std::fabs(thisCell.x1 - thisCell.x0));
+    const int sizey = (std::max)(16, (int)std::fabs(thisCell.y1 - thisCell.y0));
+
+    // candidate region sizes: subset size, then powers of two up to maxSize that fit into the image
+    auto regionSizes = [&](const int size, const double c, const int imgSize) -> std::vector<int>
+    {
+        std::vector<int> sizes;
+        if (c - size / 2.0 >= 0 && c + size / 2.0 < imgSize)
+        {
+            sizes.push_back(size);
+        }
+        if (multiScale)
+        {
+            for (int s = 16; s <= maxSize; s *= 2)
+            {
+                if (s > size && c - s / 2.0 >= 0 && c + s / 2.0 < imgSize)
+                {
+                    sizes.push_back(s);
+                }
+            }
+        }
+        return sizes;
+    };
+    const std::vector<int> sizesx = regionSizes(sizex, thisCell.cx, imgsx);
+    const std::vector<int> sizesy = regionSizes(sizey, thisCell.cy, imgsy);
+
+    estCenter[0] = 0.0;
+    estCenter[1] = 0.0;
+    correlCoeffRet = 0.0;
+    if (sizesx.size() == 0 || sizesy.size() == 0)
+    {
+        return ito::RetVal(ito::retWarning, 0, "initial guess: subset too close to the image border, zero initial guess used");
+    }
+
+    const int nruns = (int)(std::max)(sizesx.size(), sizesy.size());
+    std::vector<double> ratio(nruns), shiftx(nruns), shifty(nruns);
+    double meanx = 0.0, meany = 0.0;
+    for (int nr = 0; nr < nruns; nr++)
+    {
+        const int rx = sizesx[(std::min)(nr, (int)sizesx.size() - 1)];
+        const int ry = sizesy[(std::min)(nr, (int)sizesy.size() - 1)];
+        const int x0 = (std::max)(0, (int)std::ceil(thisCell.cx - rx / 2.0));
+        const int y0 = (std::max)(0, (int)std::ceil(thisCell.cy - ry / 2.0));
+        const int w = (std::min)(rx, imgsx - x0);
+        const int h = (std::min)(ry, imgsy - y0);
+
+        cv::Mat r, d, Fr, Fd, P, corr;
+        imgRef(cv::Rect(x0, y0, w, h)).copyTo(r);
+        imgDef(cv::Rect(x0, y0, w, h)).copyTo(d);
+        r -= cv::mean(r)[0];
+        d -= cv::mean(d)[0];
+        cv::dft(r, Fr, cv::DFT_COMPLEX_OUTPUT);
+        cv::dft(d, Fd, cv::DFT_COMPLEX_OUTPUT);
+        cv::mulSpectrums(Fr, Fd, P, 0, true);   // F_ref * conj(F_def)
+        cv::idft(P, corr, cv::DFT_REAL_OUTPUT | cv::DFT_SCALE);
+
+        double maxVal;
+        cv::Point peak;
+        cv::minMaxLoc(corr, NULL, &maxVal, NULL, &peak);
+        // the peak of corr(ref, def) lies at -shift (cyclic)
+        shiftx[nr] = peak.x > w / 2.0 ? -(double)(peak.x - w) : -(double)peak.x;
+        shifty[nr] = peak.y > h / 2.0 ? -(double)(peak.y - h) : -(double)peak.y;
+        const double meanAbs = cv::mean(cv::abs(corr))[0];
+        ratio[nr] = meanAbs > 0 ? maxVal / meanAbs : 0.0;
+        meanx += shiftx[nr] / nruns;
+        meany += shifty[nr] / nruns;
+    }
+
+    // region with consistent shift and the highest peak-to-mean ratio (as doCalcInitialGuessFFTMScale)
+    int bestidx = -1;
+    double maxcorr = 0.0;
+    for (int nr = 0; nr < nruns; nr++)
+    {
+        const bool consistent = std::fabs(shiftx[nr] - meanx) <= (std::max)(1.0, std::fabs(meanx * 0.1))
+            && std::fabs(shifty[nr] - meany) <= (std::max)(1.0, std::fabs(meany * 0.1));
+        if (consistent && ratio[nr] > maxcorr)
+        {
+            maxcorr = ratio[nr];
+            bestidx = nr;
+        }
+    }
+    if (bestidx < 0)
+    {
+        // no consistent region: take the highest peak-to-mean ratio
+        for (int nr = 0; nr < nruns; nr++)
+        {
+            if (ratio[nr] > maxcorr)
+            {
+                maxcorr = ratio[nr];
+                bestidx = nr;
+            }
+        }
+    }
+    if (bestidx < 0)
+    {
+        bestidx = 0;
+    }
+
+    estCenter[0] = shiftx[bestidx];
+    estCenter[1] = shifty[bestidx];
+    correlCoeffRet = ratio[bestidx];
+
+    return ito::retOk;
+}

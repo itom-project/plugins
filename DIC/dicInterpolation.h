@@ -23,20 +23,12 @@ copy it and distribute it without any license restrictions.
     #define USEOMP 0
 #endif
 
-struct MatT {
-    int sizex;
-    int sizey;
-    float *data;
-
-    MatT() : sizex(0), sizey(0), data(NULL) {}
-};
-
 // flag: Bit Dez   Func
 //        0   1     calculate derivatives
 //        1   2     keep image
 //        2   4     reset image
 //        3   8
-//        4   16    interpolation type LoByte: Bi-Linear, Bi-Cubic, Bi-Quintic, Bi-Heptic
+//        4   16    interpolation type LoByte: 0 bilinear, 1/2/3 cubic/quintic/septic B-spline (MATLAB interface)
 //        5   32    interpolation type HighByte
 //        6   64    Reserved for other interpolation types
 //        7   128
@@ -46,11 +38,7 @@ struct MatT {
 template<typename _Tp> ito::RetVal doInterpolateLinear(const _Tp* inPtr, const int width, const int height, const int stepin,
     const float* positions, const int numPos, float* outPtr, const int stepout, const int flags);
 
-ito::RetVal doInterpolateCubicPts(const float *img, const int sizex, const int sizey, const int imgStep, const float *dx, const float *dy, const float *dxy, const float *positions, const int numPts, float *res, const int flags = 0);
 
-ito::RetVal doCalcAMat(const float *img, const int sizex, const int sizey, const int imgStep, const int interpType, const int flags);
-ito::RetVal doInterpolateCubic(const float *positions, const int numPts, float *res, const int flags);
-ito::RetVal doInterpolateQuintic(const float *positions, const int numPts, float *res, const int flags);
-ito::RetVal doInterpolateHeptic(const float *positions, const int numPos, float *res, const int flags);
+void clearFilterCache(void);
 
 #endif // DICINTERPOLATION_H

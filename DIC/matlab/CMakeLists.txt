@@ -4,6 +4,13 @@ set(target_name MatlabInterpolation)
 
 project(${target_name})
 
+# B-spline coefficient storage (arithmetic is always double). Benchmarks showed no speed difference,
+# float storage only halves the memory of the coefficient image.
+option(DIC_DOUBLE_PRECISION "Store the B-spline interpolation coefficients in double precision" ON)
+if(DIC_DOUBLE_PRECISION)
+    add_definitions(-DDIC_DOUBLE_PRECISION)
+endif()
+
 if (POLICY CMP0053)
     cmake_policy(SET CMP0053 NEW)
 ENDIF (POLICY CMP0053)
@@ -23,12 +30,7 @@ SET (CMAKE_DEBUG_POSTFIX "d" CACHE STRING "Adds a postfix for debug-built librar
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 SET (CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR} ${ITOM_SDK_DIR})
 
-find_package(OpenCV REQUIRED COMPONENTS core imgproc REQUIRED) #if you require openCV indicate all components that are required (e.g. core, imgproc...),
-
-# Verify OpenCV version is 3.0 or higher
-if(OpenCV_VERSION VERSION_LESS "3.0")
-	message(FATAL_ERROR "OpenCV version ${OpenCV_VERSION} found, but version 3.0 or higher is required (supports 3.x, 4.x, and 5.0+)")
-endif()
+find_package(OpenCV COMPONENTS core imgproc REQUIRED) #if you require openCV indicate all components that are required (e.g. core, imgproc...),
 
 #try to enable OpenMP (e.g. not available with VS Express)
 find_package(OpenMP QUIET)
@@ -146,7 +148,6 @@ LINK_DIRECTORIES(
 #
 #################################################################
 set(plugin_HEADERS
-    ${CMAKE_CURRENT_SOURCE_DIR}/../dicInterpolationMats.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../dicInterpolation.h
     ${CMAKE_CURRENT_SOURCE_DIR}/retVal.h
     ${CMAKE_CURRENT_SOURCE_DIR}/byteArray.h
@@ -156,6 +157,7 @@ set(plugin_HEADERS
 
 set(plugin_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../dicInterpolation.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../dicBSpline.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/retVal.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/byteArray.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/dicMatlab.cpp

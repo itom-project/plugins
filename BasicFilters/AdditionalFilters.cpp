@@ -781,14 +781,8 @@ ito::RetVal BasicFilters::findEllipses(QVector<ito::ParamBase> *paramsMand, QVec
     //cv::GaussianBlur(*dyMat, *dyMat, cv::Size(3, 3), 1.2, 1.2);
 
     // do differentiation in x- and y-direction, using sort of improved sobel filter see B. Jaehne "Digital Image Processing"
-    // the comma initializer (cv::Mat_ << ...) is not available in OpenCV 5, therefore
-    // the kernels are created from plain arrays (works for OpenCV 3.x - 5.x)
-    ito::float64 dxKrnlData[9] = {
-        -3.0 / 32.0, 0.0, 3.0 / 32.0, -10.0 / 32.0, 0.0, 10.0 / 32.0, -3.0 / 32.0, 0.0, 3.0 / 32.0};
-    ito::float64 dyKrnlData[9] = {
-        -3.0 / 32.0, -10.0 / 32.0, -3.0 / 32.0, 0.0, 0.0, 0.0, 3.0 / 32.0, 10.0 / 32.0, 3.0 / 32.0};
-    cv::Mat dxKrnl = cv::Mat(3, 3, CV_64FC1, dxKrnlData).clone();
-    cv::Mat dyKrnl = cv::Mat(3, 3, CV_64FC1, dyKrnlData).clone();
+    cv::Mat dxKrnl = (cv::Mat_<ito::float64>(3, 3) << -3.0 / 32.0, 0.0, 3.0 / 32.0, -10.0 / 32.0, 0.0, 10.0 / 32.0, -3.0 / 32.0, 0.0, 3.0 / 32.0);
+    cv::Mat dyKrnl = (cv::Mat_<ito::float64>(3, 3) << -3.0 / 32.0, -10.0 / 32.0, -3.0 / 32.0, 0.0, 0.0, 0.0, 3.0 / 32.0, 10.0 / 32.0, 3.0 / 32.0);
     cv::filter2D(*dxMat, *dxMat, CV_32F, dxKrnl, cv::Point(-1, -1), 0.0, cv::BORDER_REFLECT);
     cv::filter2D(*dyMat, *dyMat, CV_32F, dyKrnl, cv::Point(-1, -1), 0.0, cv::BORDER_REFLECT);
     dxMat->convertTo(*dxMat, CV_64F);

@@ -226,13 +226,7 @@ ito::RetVal setOutputArrayToDataObject(ito::ParamBase &dataObjParam, const cv::M
                 }
                 else
                 {
-                    const int* sizes_ptr = 
-#if (CV_MAJOR_VERSION >= 5)
-                     mat_.size.data();
-#else
-                     mat_.size;
-#endif
-                    *dObj = ito::DataObject(mat_.dims, sizes_ptr, cameraMatrixType, &mat_, 1);
+                    *dObj = ito::DataObject(mat_.dims, mat_.size, cameraMatrixType, &mat_, 1);
                 }
             }
         }

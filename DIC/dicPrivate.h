@@ -38,6 +38,7 @@ void clearFilterCache(void);
 // in dicInitialGuess
 ito::RetVal doCalcInitialGuessFFTMScale(ito::DataObject *imgInRef, ito::DataObject *imgInDef, cell *thisCell, const int guessType, const float maxxy[2], const float minsize, ito::float64 estCenter[2], ito::float64 &correlCoeffRet);
 ito::RetVal doCalcInitialGuessFFT(ito::DataObject *imgInRef, ito::DataObject *imgInDef, cell *thisCell, const int guessType, double estCenter[2], double &correlCoeffRet);
+ito::RetVal doCalcInitialGuessCV(const cv::Mat &imgRef, const cv::Mat &imgDef, const cell &thisCell, const bool multiScale, const int maxSize, ito::float64 estCenter[2], ito::float64 &correlCoeffRet);
 ito::RetVal doCalcInitialGuess(ito::DataObject *imgInRef, ito::DataObject *imgInDef, cell *thisCell, const int range[2], const int guessType, double estCenter[2], double &correlCoeffRet);
 
 // in dicDisplacementSS

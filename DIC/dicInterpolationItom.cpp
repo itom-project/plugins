@@ -23,6 +23,7 @@
 #include "dicPrivate.h"
 #include "dicInterpolation.h"
 #include "dicInterpolation.hu"
+#include "dicBSpline.h"
 
 #include "DataObject/dataObjectFuncs.h"
 #include "opencv2/imgproc/imgproc.hpp"
@@ -30,7 +31,6 @@
 extern int NTHREADS;
 extern bool hasCuda;
 
-extern struct MatT AMatBiCu, AMatBiQu, AMatBiHe;
 
 //----------------------------------------------------------------------------------------------------------------------------------
 /*static*/ const QString DIC::DICInterpolationDoc = QObject::tr("subpixel intensity interpolation");
@@ -46,7 +46,7 @@ extern struct MatT AMatBiCu, AMatBiQu, AMatBiHe;
     paramsMand->append(ito::Param("dObjOut", ito::ParamBase::DObjPtr | ito::ParamBase::In | ito::ParamBase::Out, NULL, "2d output vector with intensities and in case derivatives at given positions"));
     paramsMand->append(ito::Param("PosXY", ito::ParamBase::DObjPtr | ito::ParamBase::In, NULL, "interpolation positions"));
 
-    paramsOpt->append(ito::Param("algorithm", ito::ParamBase::Int | ito::ParamBase::In, 0, 5, 0, "0: bilinear, 1: bicubic, 2: ..."));
+    paramsOpt->append(ito::Param("algorithm", ito::ParamBase::Int | ito::ParamBase::In, 0, 3, 0, "0: bilinear, 1: cubic B-spline, 2: quintic B-spline, 3: septic B-spline"));
     paramsOpt->append(ito::Param("degree", ito::ParamBase::Int | ito::ParamBase::In, 0, 200, 1, "polynomial degree in case algorithm is of type ..."));
     paramsOpt->append(ito::Param("withDer", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 1, "also calculate derivates (1) or do not(0)"));
     paramsOpt->append(ito::Param("keepImage", ito::ParamBase::Int | ito::ParamBase::In, -1, 1, 1, "keep image stored for further interpolations, -1 means a new image is pushed for further processing (reset image)"));
@@ -87,7 +87,9 @@ ito::RetVal doInterpolate(ito::DataObject *inFieldPtr, ito::DataObject *position
         if (outFieldPtr->getSize(1) != 2 || outFieldPtr->getSize(0) != positionsdPtr->getSize(0) || outFieldPtr->getType() != inFieldPtr->getType())
             outFieldPtr->zeros(positionsdPtr->getSize(0), 3, ito::tFloat32);
 
-        ito::DataObject inpObj = *inFieldPtr;
+        // reference, no copy: a shallow copy would change the reference counter of the shared image,
+        // which is not safe when doInterpolate is called from several threads (parallel subsets)
+        ito::DataObject &inpObj = *inFieldPtr;
         int dtype = inFieldPtr->getType();
 
 #ifdef USECUDA
@@ -189,58 +191,28 @@ ito::RetVal doInterpolate(ito::DataObject *inFieldPtr, ito::DataObject *position
             }
         }
     }
-    else if (algo >= 1)
+    else if (algo >= 1 && algo <= 3)
     {
-        // beware this implementation is intended for dense point field interpolations. For 'sparse', i.e. interpolation points
-        // have a large spacing between them the calculation of the fullfield A matrix does not make sense and the code
-        // should be adapted accordingly
-        if (outFieldPtr->getSize(1) != 2 || outFieldPtr->getSize(0) != positionsdPtr->getSize(0) || outFieldPtr->getType() != inFieldPtr->getType())
+        // B-spline interpolation of order 3 (cubic), 5 (quintic) or 7 (septic), see dicBSpline.h
+        const int order = 2 * algo + 1;
+        if (outFieldPtr->getSize(1) != 3 || outFieldPtr->getSize(0) != positionsdPtr->getSize(0) || outFieldPtr->getType() != ito::tFloat32)
             outFieldPtr->zeros(positionsdPtr->getSize(0), 3, ito::tFloat32);
 
-        if (!(hasCuda && useCuda)
-            && ((flag & 2) != 2
-            || (flag & 4) == 4
-            || ((algo == 1) && (AMatBiCu.sizex != sizex || AMatBiCu.sizey != sizey))
-            || ((algo == 2) && (AMatBiQu.sizex != sizex || AMatBiQu.sizey != sizey))
-            || ((algo == 3) && (AMatBiHe.sizex != sizex || AMatBiHe.sizey != sizey))))
+        if ((flag & 2) != 2 || (flag & 4) == 4 || BSplineCache.order != order
+            || BSplineCache.sizex != sizex || BSplineCache.sizey != sizey)
         {
             ito::DataObject imgFP;
             inFieldPtr->convertTo(imgFP, ito::tFloat32);
-            retval += doCalcAMat((ito::float32*)imgFP.rowPtr(0, 0), sizex, sizey, imgFP.getStep(0), algo, flag);
+            retval += bsplinePrefilter((const float*)imgFP.rowPtr(0, 0), sizex, sizey, sizex, order, BSplineCache);
+            if (retval.containsError())
+                return retval;
         }
-
-        if (algo == 1)
-        {
-#ifdef USECUDA
-            if (hasCuda && useCuda)
-            {
-                if ((flag & 2) != 2 || (flag & 4) == 4)
-                {
-                    ito::DataObject imgFP;
-                    inFieldPtr->convertTo(imgFP, ito::tFloat32);
-                    retval += h_interpolAMat((ito::float32*)imgFP.rowPtr(0, 0), sizex, sizey, imgFP.getStep(0),
-                        (float*)positionsdPtr->rowPtr(0, 0), positionsdPtr->getSize(0), (float*)outFieldPtr->rowPtr(0, 0), algo, flag);
-                }
-                else
-                {
-                    retval += h_interpolAMat(NULL, sizex, sizey, 0,
-                        (float*)positionsdPtr->rowPtr(0, 0), positionsdPtr->getSize(0), (float*)outFieldPtr->rowPtr(0, 0), algo, flag);
-                }
-            }
-            else
-#endif
-            {
-                retval += doInterpolateCubic((float*)positionsdPtr->rowPtr(0, 0), positionsdPtr->getSize(0), (float*)outFieldPtr->rowPtr(0, 0), flag);
-            }
-        }
-        else if (algo == 2)
-        {
-            retval += doInterpolateQuintic((float*)positionsdPtr->rowPtr(0, 0), positionsdPtr->getSize(0), (float*)outFieldPtr->rowPtr(0, 0), flag);
-        }
-        else if (algo == 3)
-        {
-            retval += doInterpolateHeptic((float*)positionsdPtr->rowPtr(0, 0), positionsdPtr->getSize(0), (float*)outFieldPtr->rowPtr(0, 0), flag);
-        }
+        retval += bsplineInterpolate(BSplineCache, (const float*)positionsdPtr->rowPtr(0, 0), positionsdPtr->getSize(0),
+            (float*)outFieldPtr->rowPtr(0, 0), flag & 1);
+    }
+    else
+    {
+        retval += ito::RetVal(ito::retError, 0, QObject::tr("unknown interpolation algorithm (0: bilinear, 1-3: cubic/quintic/septic B-spline)").toLatin1().data());
     }
 
     return retval;

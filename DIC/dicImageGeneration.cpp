@@ -23,6 +23,10 @@ along with itom. If not, see <http://www.gnu.org/licenses/>.
 #include <math.h>
 #include "dic.h"
 #include "dicPrivate.h"
+#include "dicBSpline.h"
+#include <random>
+#include <vector>
+#include <algorithm>
 #include "DataObject/dataObjectFuncs.h"
 #include <qstring.h>
 
@@ -213,7 +217,7 @@ ito::RetVal doAreaAveragedInterpol(ito::DataObject *imgIn, ito::DataObject *imgO
 
     paramsMand->append(ito::Param("dObjIn", ito::ParamBase::DObjPtr | ito::ParamBase::In, NULL, "2d input image"));
     paramsMand->append(ito::Param("dObjOut", ito::ParamBase::DObjPtr | ito::ParamBase::In | ito::ParamBase::Out, NULL, "2d output image"));
-    paramsMand->append(ito::Param("type", ito::ParamBase::Int | ito::ParamBase::In, 0, 5, 1, "type of deformed image to generate: 0 rigid body movement, 1: uniaxile stress, 2: pure bending, 3: axile symmetric compression, 4: diametral compression"));
+    paramsMand->append(ito::Param("type", ito::ParamBase::Int | ito::ParamBase::In, 0, 5, 1, "type of deformed image to generate: 0 rigid body movement, 1: uniaxial stress, 2: pure bending, 3: axisymmetric compression, 4: diametral compression, 5: polynomial (disCoeff). All fields are defined as Lagrangian displacements u(X) of reference points X; the generator inverts x = X + u(X) numerically, so displacementOnly returns the exact reference for DIC."));
     paramsMand->append(ito::Param("disCoeff", ito::ParamBase::DObjPtr | ito::ParamBase::In, NULL, "output vector with polynomial coefficients for each subfield"));
 
     paramsOpt->append(ito::Param("nu", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0e208, 0.3, "Poisson module"));
@@ -227,8 +231,12 @@ ito::RetVal doAreaAveragedInterpol(ito::DataObject *imgIn, ito::DataObject *imgO
     paramsOpt->append(ito::Param("Pc", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0e208, 500.0, "central load in kN"));
 
     paramsOpt->append(ito::Param("useLPFilter", ito::ParamBase::Int | ito::ParamBase::In, 0, 100, 0, "use low pass filtering of generated image - size of lp filter"));
-    paramsOpt->append(ito::Param("useOversampling", ito::ParamBase::Int | ito::ParamBase::In, 0, 10, 0, "use image oversampling"));
-    paramsOpt->append(ito::Param("displacementOnly", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 0, "calculate vector of displacements only, no image generation"));
+    paramsOpt->append(ito::Param("useOversampling", ito::ParamBase::Int | ito::ParamBase::In, 0, 10, 0, "sub-samples per pixel and direction for the area integration of the deformed pixels (0 or 1: point sampling at the pixel centre, recommended for comparisons with the reference image which is also point-sampled)"));
+    paramsOpt->append(ito::Param("displacementOnly", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 0, "return the exact (Lagrangian) displacements instead of an image: if dObjIn is an n x 2 list of pixel coordinates (DIC convention, pixel centres at integer coordinates) dObjOut becomes n x 2 (float64), otherwise dObjOut becomes 2 x sizey x sizex (u, v at every pixel centre)"));
+    paramsOpt->append(ito::Param("noiseSigma", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0e6, 0.0, "standard deviation of additive Gaussian noise (gray values) added to the generated image"));
+    paramsOpt->append(ito::Param("noiseSeed", ito::ParamBase::Int | ito::ParamBase::In, 0, 2147483647, 0, "seed of the noise generator (0: non-deterministic)"));
+    paramsOpt->append(ito::Param("refSizeX", ito::ParamBase::Int | ito::ParamBase::In, 0, 1000000, 0, "width of the reference image; required with displacementOnly and a coordinate list as dObjIn (image centre and scale refer to this size)"));
+    paramsOpt->append(ito::Param("refSizeY", ito::ParamBase::Int | ito::ParamBase::In, 0, 1000000, 0, "height of the reference image; required with displacementOnly and a coordinate list as dObjIn"));
 
     return retval;
 }
@@ -274,7 +282,6 @@ ito::RetVal doAreaAveragedInterpol(ito::DataObject *imgIn, ito::DataObject *imgO
 
     int sizey = imgIn->getSize(0);
     int sizex = imgIn->getSize(1);
-    ito::DataObject ptsVec;
     cell imgCell(sizex / 2, sizey / 2, 0, sizex, 0, sizey);
     ito::float64 nu = paramsOpt->at(0).getVal<ito::float64>();
     ito::float64 E = paramsOpt->at(1).getVal<ito::float64>();
@@ -286,296 +293,217 @@ ito::RetVal doAreaAveragedInterpol(ito::DataObject *imgIn, ito::DataObject *imgO
     ito::float64 Pc = paramsOpt->at(8).getVal<ito::float64>();
     ito::float64 scale = sizex / paramsOpt->at(6).getVal<ito::float64>();
 
-    // we can run the image generation with the displacement only flag. In this case we return the displacement at
-    // the coordinates passed in the imgIn data object. But therefore imgIn must be 2xn or nx2
-    int displOnly = (*paramsOpt)[11].getVal<int>();
-    if (displOnly && (sizey != 2 || sizex != 2))
-        return ito::RetVal(ito::retError, 0, tr("Displacement vector request, the input object must be a coordinate list of either 2xn or nx2").toLatin1().data());
-
-    //if (type == 0 || 5 && displOnly)
-    // 04/08/18 changed ck, don't remember why we check for type 0, though it delivers reasonable results ...
-    if (5 && displOnly)
-        return ito::RetVal(ito::retError, 0, tr("Calculation of displacement vector for polynomial currently not possible").toLatin1().data());
-
-    switch (type)
+    // ---------------------------------------------------------------------------------------------
+    // Rewritten 2026. Every load case is defined by its forward (Lagrangian) displacement u(X) of a
+    // reference point X (continuous image coordinates, pixel m spans [m, m+1], image centre c = size/2).
+    // A deformed-image point x shows the reference point X with x = X + u(X); X is found by fixed-point
+    // iteration X = x - u(X). The deformed pixel intensity is the area average of the reference image
+    // over the quadrangle spanned by the pre-images of its four corners (all load cases incl. rigid
+    // body motion). Before 2026 the formulas were applied as backward map (sampling position x - u(x)),
+    // which made the 'analytical' displacements differ from what DIC measures by u * grad(u), and the
+    // pure-bending formula contained a sign(x*y) term producing a displacement discontinuity.
+    // ---------------------------------------------------------------------------------------------
+    const int displOnly = (*paramsOpt)[11].getVal<int>();
+    const ito::float64 noiseSigma = (*paramsOpt)[12].getVal<ito::float64>();
+    const int noiseSeed = (*paramsOpt)[13].getVal<int>();
+    const int refSizeX = (*paramsOpt)[14].getVal<int>();
+    const int refSizeY = (*paramsOpt)[15].getVal<int>();
+    const int oversampling = (std::max)(1, (*paramsOpt)[10].getVal<int>());
+    const bool coordinateList = displOnly && imgIn->getSize(1) == 2 && imgIn->getSize(0) != 2;
+    if (coordinateList)
     {
-        // rigid body movement and distortion coefficients
-        case 0:
-        case 5:
+        // a coordinate list carries no image size: centre and scale refer to the reference image
+        if (refSizeX <= 0 || refSizeY <= 0)
+            return ito::RetVal(ito::retError, 0, tr("displacementOnly with a coordinate list needs refSizeX and refSizeY (size of the reference image)").toLatin1().data());
+        sizex = refSizeX;
+        sizey = refSizeY;
+        scale = sizex / paramsOpt->at(6).getVal<ito::float64>();
+    }
+    const ito::float64 cx = sizex / 2.0, cy = sizey / 2.0;
+
+    std::vector<ito::float64> poly(12, 0.0);
+    if (type == 0 || type == 5)
+    {
+        if (!distCoeff || distCoeff->getTotal() < 2)
+            return ito::RetVal(ito::retError, 0, tr("rigid body / polynomial deformation needs disCoeff (at least 2 values)").toLatin1().data());
+        ito::DataObject dc;
+        distCoeff->convertTo(dc, ito::tFloat64);
+        const int nc = (std::min)(12, (int)dc.getTotal());
+        for (int k = 0; k < nc; k++)
+            poly[k] = ((ito::float64*)dc.rowPtr(0, 0))[k];
+        if (type == 0)
+            for (int k = 2; k < 12; k++)
+                poly[k] = 0.0;
+    }
+    if (type < 0 || type > 5)
+        return ito::RetVal(ito::retError, 0, tr("unknown deformation type").toLatin1().data());
+
+    // forward displacement in pixels at continuous coordinate (X, Y)
+    auto forwardU = [&](ito::float64 X, ito::float64 Y, ito::float64 &ux, ito::float64 &uy)
+    {
+        const ito::float64 dxp = X - cx, dyp = Y - cy;            // pixels
+        const ito::float64 dx = dxp / scale, dy = dyp / scale;    // mm
+        switch (type)
         {
-            ptsVec = ito::DataObject(sizey * sizex, 2, ito::tFloat32);
-            if (distCoeff->get_mdata())
-                doCalcCoord(&imgCell, ((cv::Mat**)distCoeff->get_mdata())[0], &ptsVec);
-            else
-                doCalcCoord(&imgCell, NULL, &ptsVec);
-            retval += doInterpolate(imgIn, &ptsVec, imgOut, 0, 0, 0);
-            //doInterpolate(imgIn, &ptsVec, imgOut, sizex * sizey, 0, 0);
-            int sizes[2] = {sizey, sizex};
-            *imgOut = imgOut->at(ito::Range::all(), ito::Range(0, 1)).reshape(2, sizes);
-            ito::DataObject tmp;
-            imgOut->convertTo(tmp, imgIn->getType());
-            *imgOut = tmp;
+            case 0:
+            case 5:
+                ux = poly[0] + poly[2] * dxp + poly[4] * dyp + 0.5 * poly[6] * dxp * dxp + 0.5 * poly[8] * dyp * dyp + poly[10] * dxp * dyp;
+                uy = poly[1] + poly[3] * dxp + poly[5] * dyp + 0.5 * poly[7] * dxp * dxp + 0.5 * poly[9] * dyp * dyp + poly[11] * dxp * dyp;
+                break;
+            case 1:     // uniaxial stress along x: eps = T / E
+                ux = scale * (T / E) * dx;
+                uy = -scale * nu * (T / E) * dy;
+                break;
+            case 2:     // pure bending of a beam along x, moment M about z: kappa = M / (E I)
+            {
+                const ito::float64 kappa = M / (E * I);
+                ux = -scale * kappa * dx * dy;
+                uy = scale * 0.5 * kappa * (dx * dx + nu * dy * dy);
+            }
+                break;
+            case 3:     // axisymmetric compression, areal load Pa
+            {
+                const ito::float64 f = -((1.0 - nu) / E) * Pa;
+                ux = scale * f * dx;
+                uy = scale * f * dy;
+            }
+                break;
+            case 4:     // diametral compression of a disc (Brazilian test), central load Pc
+            {
+                const ito::float64 R = sizex / 2.0;
+                const ito::float64 theta = atan2(dxp, dyp);
+                const ito::float64 ro = (std::max)(sqrt(dxp * dxp + dyp * dyp) / R, 1e-12);
+                const ito::float64 ro2 = ro * ro, ro4 = ro2 * ro2;
+                const ito::float64 st = sin(theta), ct = cos(theta), c2t = cos(2.0 * theta);
+                const ito::float64 den = 1.0 + ro4 - 2.0 * ro2 * c2t;
+                const ito::float64 at = atan(ro * st / (1.0 + ro * ct)) + atan(ro * st / (1.0 - ro * ct));
+                const ito::float64 lg = log(fabs((1.0 + ro2 + 2.0 * ro * ct) / (1.0 + ro2 - 2.0 * ro * ct)));
+                const ito::float64 fac = -2.0 * Pc / E / M_PI / te;
+                const ito::float64 ur = fac * (-ro * (2.0 + ro2 + ro4 - (1.0 + 3.0 * ro2) * c2t) / den + st * at + ct * lg
+                    + nu * (-ro * (1.0 - ro2) * (ro2 - c2t) / den - st * at));
+                const ito::float64 ut = fac * (ct * at - st * (2.0 * ro * (1.0 - ro2) * ct / den + lg)
+                    - nu * ct * (2.0 * ro * (1.0 - ro2) * st / den + at));
+                // same orientation as the pre-2026 generator, now used as forward displacement
+                ux = scale * (ur * st + ut * ct);
+                uy = scale * (ur * ct - ut * st);
+            }
+                break;
         }
-        break;
-
-        // uniaxile tensile stress
-        case 1:
+    };
+    // pre-image X of a deformed-image point x: x = X + u(X)
+    auto preImage = [&](ito::float64 x, ito::float64 y, ito::float64 &X, ito::float64 &Y) -> bool
+    {
+        X = x; Y = y;
+        ito::float64 ux, uy;
+        for (int it = 0; it < 200; it++)
         {
-//            ptsVec = ito::DataObject(sizey * sizex, 6, ito::tFloat64);
-            if (displOnly)
-            {
-                ito::float64 dx, dy;
-                if (imgOut->getSize(1) != imgIn->getSize(1) || imgOut->getSize(0) != imgIn->getSize(0))
-                    imgOut->zeros(imgIn->getSize(0), imgIn->getSize(1), ito::tFloat32);
-                ito::float32 *imgoutPtr = (ito::float32*)imgOut->rowPtr(0, 0);
-                for (int n = 0; n < sizey; n++)
-                {
-                    for (int m = 0; m < sizex; m++)
-                    {
-                        dx = (m - sizex / 2) / scale;
-                        dy = (n - sizey / 2) / scale;
-
-                        imgoutPtr[(n * sizex + m) * 2] = m - scale * (T / E) * dx;
-                        imgoutPtr[(n * sizex + m) * 2 + 1] = n + scale * nu * (T / E) * dy;
-
-                    }
-                }
-            }
-            else
-            {
-                ptsVec = ito::DataObject(sizey * sizex, 10, ito::tFloat32);
-                ito::float32 *ptsVecPtr = (ito::float32*)ptsVec.rowPtr(0, 0);
-                ito::float64 dx, dy;
-                for (int n = 0; n < sizey; n++)
-                {
-                    for (int m = 0; m < sizex; m++)
-                    {
-                        ptsVecPtr[(n * sizex + m) * 10 + 0] = m;
-                        ptsVecPtr[(n * sizex + m) * 10 + 1] = n;
-                        for (int np = 0; np < 4; np++)
-                        {
-                            dx = ((m - sizex / 2) + np % 2) / scale;
-                            dy = ((n - sizey / 2) + np / 2) / scale;
-                            ptsVecPtr[(n * sizex + m) * 10 + 2 + np * 2] = m + np % 2 - scale * (T / E) * dx;
-                            ptsVecPtr[(n * sizex + m) * 10 + 2 + np * 2 + 1] = n + np / 2 + scale * nu * (T / E) * dy;
-                        }
-
-                    }
-                }
-                doAreaAveragedInterpol(imgIn, imgOut, &ptsVec);
-            }
+            forwardU(X, Y, ux, uy);
+            const ito::float64 Xn = x - ux, Yn = y - uy;
+            const ito::float64 d = fabs(Xn - X) + fabs(Yn - Y);
+            X = Xn; Y = Yn;
+            if (d < 1e-10)
+                return true;
         }
-        break;
+        return false;
+    };
 
-        // bending moment
-        case 2:
+    if (displOnly)
+    {
+        if (coordinateList)
         {
-            if (displOnly)
+            // list of DIC pixel coordinates (pixel centre = integer coordinate)
+            ito::DataObject pts;
+            imgIn->convertTo(pts, ito::tFloat64);
+            *imgOut = ito::DataObject(pts.getSize(0), 2, ito::tFloat64);
+            for (int np = 0; np < pts.getSize(0); np++)
             {
-                if (imgOut->getSize(1) != imgIn->getSize(1) || imgOut->getSize(0) != imgIn->getSize(0))
-                    imgOut->zeros(imgIn->getSize(0), imgIn->getSize(1), ito::tFloat32);
-                ito::float32 *imgoutPtr = (ito::float32*)imgOut->rowPtr(0, 0);
-
-                ito::float64 dx, dy, ux, uy, sign;
-                for (int n = 0; n < sizey; n++)
-                {
-                    for (int m = 0; m < sizex; m++)
-                    {
-                        dx = (m - sizex / 2) / scale;
-                        dy = (n - sizey / 2) / scale;
-                        if (dx == 0) dx = 1e-4;
-                        if (dy == 0) dy = 1e-4;
-                        sign = -(dx * dy) / abs(dx * dy);
-                        ux = M * (dy * dy + nu * dx * dx) / (2.0 * E * I);
-                        uy = M * dx * dy / (E * I);
-                        imgoutPtr[(n * sizex + m) * 2] = m - scale * sign * ux;
-                        imgoutPtr[(n * sizex + m) * 2 + 1] = n + scale * sign * uy;
-                    }
-                }
-            }
-            else
-            {
-                ptsVec = ito::DataObject(sizey * sizex, 10, ito::tFloat32);
-                ito::float32 *ptsVecPtr = (ito::float32*)ptsVec.rowPtr(0, 0);
-                ito::float64 dx, dy, ux, uy, sign;
-                for (int n = 0; n < sizey; n++)
-                {
-                    for (int m = 0; m < sizex; m++)
-                    {
-                        ptsVecPtr[(n * sizex + m) * 10 + 0] = m;
-                        ptsVecPtr[(n * sizex + m) * 10 + 1] = n;
-                        // we always calculate four edge points for each pixel thus we use the np loop
-                        for (int np = 0; np < 4; np++)
-                        {
-                            dx = ((m - sizex / 2) + np % 2) / scale;
-                            dy = ((n - sizey / 2) + np / 2) / scale;
-                            if (dx == 0) dx = 1e-4;
-                            if (dy == 0) dy = 1e-4;
-                            sign = -(dx * dy) / abs(dx * dy);
-                            ux = M * (dy * dy + nu * dx * dx) / (2.0 * E * I);
-                            uy = M * dx * dy / (E * I);
-                            ptsVecPtr[(n * sizex + m) * 10 + 2 + np * 2] = m + np % 2 - scale * sign * ux;
-                            ptsVecPtr[(n * sizex + m) * 10 + 2 + np * 2 + 1] = n + np / 2 + scale * sign * uy;
-                        }
-                    }
-                }
-                doAreaAveragedInterpol(imgIn, imgOut, &ptsVec);
+                ito::float64 ux, uy;
+                forwardU(pts.at<ito::float64>(np, 0) + 0.5, pts.at<ito::float64>(np, 1) + 0.5, ux, uy);
+                imgOut->at<ito::float64>(np, 0) = ux;
+                imgOut->at<ito::float64>(np, 1) = uy;
             }
         }
-        break;
-
-        // axial symmetric compression
-        case 3:
+        else
         {
-            if (displOnly)
+            int sizes[3] = { 2, sizey, sizex };
+            *imgOut = ito::DataObject(3, sizes, ito::tFloat64);
+            for (int n = 0; n < sizey; n++)
             {
-                ito::float64 dx, dy;
-                if (imgOut->getSize(1) != imgIn->getSize(1) || imgOut->getSize(0) != imgIn->getSize(0))
-                    imgOut->zeros(imgIn->getSize(0), imgIn->getSize(1), ito::tFloat32);
-                ito::float32 *imgoutPtr = (ito::float32*)imgOut->rowPtr(0, 0);
-
-                for (int n = 0; n < sizey; n++)
-                {
-                    for (int m = 0; m < sizex; m++)
-                    {
-                        dx = (m - sizex / 2) / scale;
-                        dy = (n - sizey / 2) / scale;
-                        ito::float64 theta = atan2(dx, dy);
-                        ito::float64 ro = sqrt(dx * dx + dy * dy);
-                        ito::float64 ur = -((1.0 - nu) / E) * Pa * ro;
-                        ito::float64 ux = ur * sin(theta);
-                        ito::float64 uy = ur * cos(theta);
-                        imgoutPtr[(n * sizex + m) * 2] = m - scale * ux;
-                        imgoutPtr[(n * sizex + m) * 2 + 1] = n - scale * uy;
-                    }
-                }
-            }
-            else
-            {
-                ptsVec = ito::DataObject(sizey * sizex, 10, ito::tFloat32);
-                ito::float32 *ptsVecPtr = (ito::float32*)ptsVec.rowPtr(0, 0);
-                ito::float64 dx, dy;
-                for (int n = 0; n < sizey; n++)
-                {
-                    for (int m = 0; m < sizex; m++)
-                    {
-                        ptsVecPtr[(n * sizex + m) * 10 + 0] = m;
-                        ptsVecPtr[(n * sizex + m) * 10 + 1] = n;
-                        // we always calculate four edge points for each pixel thus we use the np loop
-                        for (int np = 0; np < 4; np++)
-                        {
-                            dx = ((m - sizex / 2) + np % 2) / scale;
-                            dy = ((n - sizey / 2) + np / 2) / scale;
-                            ito::float64 theta = atan2(dx, dy);
-                            ito::float64 ro = sqrt(dx * dx + dy * dy);
-                            ito::float64 ur = -((1.0 - nu) / E) * Pa * ro;
-                            ito::float64 ux = ur * sin(theta);
-                            ito::float64 uy = ur * cos(theta);
-                            ptsVecPtr[(n * sizex + m) * 10 + 2 + np * 2] = m + np % 2 - scale * ux;
-                            ptsVecPtr[(n * sizex + m) * 10 + 2 + np * 2 + 1] = n + np / 2 - scale * uy;
-                        }
-                    }
-                }
-                doAreaAveragedInterpol(imgIn, imgOut, &ptsVec);
+                ito::float64 *pu = (ito::float64*)imgOut->rowPtr(0, n);
+                ito::float64 *pv = (ito::float64*)imgOut->rowPtr(1, n);
+                for (int m = 0; m < sizex; m++)
+                    forwardU(m + 0.5, n + 0.5, pu[m], pv[m]);
             }
         }
-        break;
+        return retval;
+    }
 
-        // diametral compression
-        case 4:
+    // ---------------------------------------------------------------------------------------------
+    // Image generation. The reference image is represented by a septic B-spline (exact interpolation of
+    // the pixel values, see dicBSpline.h). Each deformed pixel is sampled at the pre-image of its centre
+    // (useOversampling <= 1, consistent with the point-sampled reference image) or averaged over
+    // useOversampling x useOversampling sub-samples. The former piecewise-constant area averaging
+    // (doAreaAveragedInterpol) acts like a bilinear interpolation of the reference image and causes a
+    // systematic sub-pixel bias of the generated images (about 0.02 px for a 0.3 px shift).
+    // Pre-images outside the reference image use its mirror-symmetric continuation.
+    // ---------------------------------------------------------------------------------------------
+    BSplineCoeffs refCoeffs;
+    {
+        ito::DataObject refFP;
+        imgIn->convertTo(refFP, ito::tFloat32);
+        retval += bsplinePrefilter((const float*)refFP.rowPtr(0, 0), sizex, sizey, sizex, 7, refCoeffs);
+        if (retval.containsError())
+            return retval;
+    }
+    *imgOut = ito::DataObject(sizey, sizex, ito::tFloat32);
+    int notConverged = 0;
+    const ito::float64 invSS = 1.0 / oversampling;
+#if (USEOMP)
+    #pragma omp parallel for num_threads(NTHREADS) reduction(+:notConverged)
+#endif
+    for (int n = 0; n < sizey; n++)
+    {
+        ito::float32 *row = (ito::float32*)imgOut->rowPtr(0, n);
+        std::vector<float> pos(2 * oversampling * oversampling), val(3 * oversampling * oversampling);
+        for (int m = 0; m < sizex; m++)
         {
-            if (displOnly)
+            int k = 0;
+            for (int sy = 0; sy < oversampling; sy++)
             {
-                ito::float64 dx, dy;
-                if (imgOut->getSize(1) != imgIn->getSize(1) || imgOut->getSize(0) != imgIn->getSize(0))
-                    imgOut->zeros(imgIn->getSize(0), imgIn->getSize(1), ito::tFloat32);
-                ito::float32 *imgoutPtr = (ito::float32*)imgOut->rowPtr(0, 0);
-
-                ito::float64 R = sizex / 2.0;
-                for (int n = 0; n < sizey; n++)
+                for (int sx = 0; sx < oversampling; sx++, k++)
                 {
-                    for (int m = 0; m < sizex; m++)
-                    {
-                        dy = (n - sizey / 2);
-                        dx = (m - sizex / 2);
-                        //ito::float64 theta = atan(dx / dy);
-                        ito::float64 theta = atan2(dx, dy);
-                        ito::float64 ro = sqrt(dx * dx + dy * dy) / R;
-                        ito::float64 ro2 = ro * ro;
-                        ito::float64 ro4 = ro2 * ro2;
-                        ito::float64 ur = -2.0 * Pc / E / M_PI / te * (-ro * (2.0 + ro2 + ro4 - (1.0 + 3.0 * ro2)
-                            * cos(2.0 * theta)) / (1.0 + ro4 - 2.0 * ro2 * cos(2.0 * theta)) + sin(theta)
-                            * (atan(ro * sin(theta) / (1.0 + ro * cos(theta)))
-                                + atan(ro * sin(theta) / (1.0 - ro * cos(theta)))) + cos(theta)
-                            * log(abs((1.0 + ro2 + 2.0 * ro * cos(theta)) / (1.0 + ro2 - 2.0 * ro * cos(theta))))
-                            + nu * (-ro * (1.0 - ro2) * (ro2 - cos(2.0 * theta)) / (1.0 + ro4
-                                - 2.0 * ro2 * cos(2.0 * theta)) - sin(theta) * (atan(ro * sin(theta)
-                                    / (1.0 + ro * cos(theta))) + atan(ro * sin(theta) / (1.0 - ro * cos(theta))))));
-                        ito::float64 ut = -2.0 * Pc / E / M_PI / te * (cos(theta) * (atan(ro * sin(theta)
-                            / (1.0 + ro * cos(theta))) + atan(ro * sin(theta) / (1.0 - ro * cos(theta))))
-                            - sin(theta) * (2.0 * ro * (1.0 - ro2) * cos(theta) / (1.0 + ro4 - 2.0 * ro2 * cos(2.0 * theta))
-                                + log(abs((1.0 + ro2 + 2.0 * ro * cos(theta)) / (1.0 + ro2 - 2.0 * ro * cos(theta)))))
-                            - nu * cos(theta) * (2.0 * ro * (1.0 - ro2) * sin(theta) / (1.0 + ro4 - 2.0 * ro2 * cos(2.0 * theta))
-                                + atan(ro * sin(theta) / (1.0 + ro * cos(theta))) + atan(ro * sin(theta) / (1.0 - ro * cos(theta)))));
-
-                        ito::float64 ux = -(ur * sin(theta) + ut * cos(theta));
-                        ito::float64 uy = -(ur * cos(theta) - ut * sin(theta));
-
-                        imgoutPtr[(n * sizex + m) * 2] = m + scale * ux;
-                        imgoutPtr[(n * sizex + m) * 2 + 1] = n + scale * uy;
-                    }
+                    // continuous coordinate of the sub-sample in the deformed image (pixel m spans [m, m+1])
+                    const ito::float64 x = m + (sx + 0.5) * invSS;
+                    const ito::float64 y = n + (sy + 0.5) * invSS;
+                    ito::float64 X, Y;
+                    if (!preImage(x, y, X, Y))
+                        notConverged++;
+                    // B-spline coordinates: pixel centres at integer positions
+                    pos[2 * k] = (float)(X - 0.5);
+                    pos[2 * k + 1] = (float)(Y - 0.5);
                 }
             }
-            else
-            {
-                ptsVec = ito::DataObject(sizey * sizex, 10, ito::tFloat32);
-                ito::float32 *ptsVecPtr = (ito::float32*)ptsVec.rowPtr(0, 0);
-                ito::float64 dx, dy;
-
-                ito::float64 R = sizex / 2.0;
-                for (int n = 0; n < sizey; n++)
-                {
-                    for (int m = 0; m < sizex; m++)
-                    {
-                        ptsVecPtr[(n * sizex + m) * 10 + 0] = m;
-                        ptsVecPtr[(n * sizex + m) * 10 + 1] = n;
-                        // we always calculate four edge points for each pixel thus we use the np loop
-                        for (int np = 0; np < 4; np++)
-                        {
-                            dy = (n - sizey / 2) + np / 2;
-                            dx = (m - sizex / 2) + np % 2;
-                            //ito::float64 theta = atan(dx / dy);
-                            ito::float64 theta = atan2(dx, dy);
-                            ito::float64 ro = sqrt(dx * dx + dy * dy) / R;
-                            ito::float64 ro2 = ro * ro;
-                            ito::float64 ro4 = ro2 * ro2;
-                            ito::float64 ur = -2.0 * Pc / E / M_PI / te * (-ro * (2.0 + ro2 + ro4 - (1.0 + 3.0 * ro2)
-                                * cos(2.0 * theta)) / (1.0 + ro4 - 2.0 * ro2 * cos(2.0 * theta)) + sin(theta)
-                                * (atan(ro * sin(theta) / (1.0 + ro * cos(theta)))
-                                    + atan(ro * sin(theta) / (1.0 - ro * cos(theta)))) + cos(theta)
-                                * log(abs((1.0 + ro2 + 2.0 * ro * cos(theta)) / (1.0 + ro2 - 2.0 * ro * cos(theta))))
-                                + nu * (-ro * (1.0 - ro2) * (ro2 - cos(2.0 * theta)) / (1.0 + ro4
-                                    - 2.0 * ro2 * cos(2.0 * theta)) - sin(theta) * (atan(ro * sin(theta)
-                                        / (1.0 + ro * cos(theta))) + atan(ro * sin(theta) / (1.0 - ro * cos(theta))))));
-                            ito::float64 ut = -2.0 * Pc / E / M_PI / te * (cos(theta) * (atan(ro * sin(theta)
-                                / (1.0 + ro * cos(theta))) + atan(ro * sin(theta) / (1.0 - ro * cos(theta))))
-                                - sin(theta) * (2.0 * ro * (1.0 - ro2) * cos(theta) / (1.0 + ro4 - 2.0 * ro2 * cos(2.0 * theta))
-                                    + log(abs((1.0 + ro2 + 2.0 * ro * cos(theta)) / (1.0 + ro2 - 2.0 * ro * cos(theta)))))
-                                - nu * cos(theta) * (2.0 * ro * (1.0 - ro2) * sin(theta) / (1.0 + ro4 - 2.0 * ro2 * cos(2.0 * theta))
-                                    + atan(ro * sin(theta) / (1.0 + ro * cos(theta))) + atan(ro * sin(theta) / (1.0 - ro * cos(theta)))));
-
-                            ito::float64 ux = -(ur * sin(theta) + ut * cos(theta));
-                            ito::float64 uy = -(ur * cos(theta) - ut * sin(theta));
-
-                            ptsVecPtr[(n * sizex + m) * 10 + 2 + np * 2] = m + np % 2 + scale * ux;
-                            ptsVecPtr[(n * sizex + m) * 10 + 2 + np * 2 + 1] = n + np / 2 + scale * uy;
-                        }
-                    }
-                }
-                doAreaAveragedInterpol(imgIn, imgOut, &ptsVec);
-            }
+            bsplineInterpolate(refCoeffs, pos.data(), k, val.data(), 0);
+            ito::float64 sum = 0.0;
+            for (int q = 0; q < k; q++)
+                sum += val[3 * q];
+            row[m] = (ito::float32)(sum / k);
         }
-        break;
+    }
+    if (notConverged)
+        retval += ito::RetVal(ito::retWarning, 0, tr("pre-image iteration did not converge for %1 samples (deformation too large / singular)").arg(notConverged).toLatin1().data());
+    // the generated image is float32 (no quantisation); convert explicitly if integer images are needed
+
+    if (noiseSigma > 0)
+    {
+        std::mt19937 gen(noiseSeed == 0 ? std::random_device{}() : (unsigned int)noiseSeed);
+        std::normal_distribution<ito::float64> dist(0.0, noiseSigma);
+        for (int n = 0; n < sizey; n++)
+        {
+            ito::float32 *row = (ito::float32*)imgOut->rowPtr(0, n);
+            for (int m = 0; m < sizex; m++)
+                row[m] += (ito::float32)dist(gen);
+        }
     }
 
     return retval;
