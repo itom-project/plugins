@@ -90,7 +90,9 @@ set(PLUGIN_RCC
 
 file (GLOB EXISTING_TRANSLATION_FILES "translation/*.ts")
 
-ADD_LIBRARY(${target_name} ${LIBRARY_TYPE} ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_UI} ${PLUGIN_RCC})
+# itom plugins are always shared libraries (BUILD_SHARED_LIBS is not defined by the itom project,
+# an undefined library type produced a static library that itom cannot load)
+add_library(${target_name} SHARED ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_UI} ${PLUGIN_RCC})
 
 set_target_properties(${target_name} PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
