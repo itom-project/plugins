@@ -12,6 +12,13 @@ set(target_name DIC) #->replace PCI6115 by the name of your plugin (one word)
 
 project(${target_name})
 
+# B-spline coefficient storage (arithmetic is always double). Benchmarks showed no speed difference,
+# float storage only halves the memory of the coefficient image.
+option(DIC_DOUBLE_PRECISION "Store the B-spline interpolation coefficients in double precision" ON)
+if(DIC_DOUBLE_PRECISION)
+    add_definitions(-DDIC_DOUBLE_PRECISION)
+endif()
+
 option(BUILD_TARGET64 "Build for 64 bit target if set to ON or 32 bit if set to OFF." ON)
 set(ITOM_SDK_DIR NOTFOUND CACHE PATH "path of SDK subfolder of itom root (build) directory")
 
@@ -41,17 +48,7 @@ itom_init_plugin_library(${target_name}) #Start the project, init compiler setti
 
 itom_find_package_qt(ON Core LinguistTools Widgets)
 
-IF (OPENMP_FOUND)
-    IF (BUILD_OPENMP_ENABLE)
-        message(STATUS "OpenMP found and enabled for release compilation")
-        SET ( CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} ${OpenMP_CXX_FLAGS} -DUSEOPENMP" )
-        SET ( CMAKE_C_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} ${OpenMP_C_FLAGS} -DUSEOPENMP" )
-    ELSE (BUILD_OPENMP_ENABLE)
-        message(STATUS "OpenMP found but not enabled for release compilation")
-    ENDIF (BUILD_OPENMP_ENABLE)
-ELSE(OPENMP_FOUND)
-    message(STATUS "OpenMP not found.")
-ENDIF(OPENMP_FOUND)
+# OpenMP: flags (release) and the definition USEOPENMP are set by itom_init_plugin_library (BUILD_OPENMP_ENABLE)
 
 if(USE_CUDA)
     find_package(CUDA)
@@ -66,11 +63,6 @@ else(USE_CUDA)
     SET(CUDA_FOUND FALSE)
 endif (USE_CUDA)
 
-IF(BUILD_SHARED_LIBS)
-    SET(LIBRARY_TYPE SHARED)
-ELSE(BUILD_SHARED_LIBS)
-    SET(LIBRARY_TYPE STATIC)
-ENDIF(BUILD_SHARED_LIBS)
 
 # HANDLE VERSION (FROM GIT)
 UNSET(GIT_FOUND CACHE)
@@ -113,8 +105,8 @@ LINK_DIRECTORIES(
 set(PLUGIN_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/dic.h
     ${CMAKE_CURRENT_SOURCE_DIR}/dicPrivate.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/dicInterpolationMats.h
     ${CMAKE_CURRENT_SOURCE_DIR}/dicInterpolation.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/dicBSpline.h
 	${CMAKE_CURRENT_BINARY_DIR}/pluginVersion.h
     ${CMAKE_CURRENT_BINARY_DIR}/gitVersion.h
     #add further header files (absolute paths e.g. using CMAKE_CURRENT_SOURCE_DIR)
@@ -125,6 +117,7 @@ set(PLUGIN_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/dicFilterDef.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/dicInterpolation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/dicInterpolationItom.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/dicBSpline.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/dicInitialGuess.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/dicDisplacementSS.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/dicDisplacementFF.cpp
@@ -162,11 +155,13 @@ set(PLUGIN_RCC
 
 file (GLOB EXISTING_TRANSLATION_FILES "translation/*.ts")
 
-ADD_LIBRARY(${target_name} ${LIBRARY_TYPE} ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_UI} ${PLUGIN_RCC})
+# itom plugins are always shared libraries (BUILD_SHARED_LIBS is no longer defined by the itom project,
+# the former LIBRARY_TYPE switch therefore produced a static library that itom cannot load)
+add_library(${target_name} SHARED ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_UI} ${PLUGIN_RCC})
 
 set_target_properties(${target_name} PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
-target_link_libraries(${target_name} ${ITOM_SDK_LIBRARIES} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES} ${QT_LIBRARIES})
+target_link_libraries(${target_name} ${OpenCV_LIBS} ${ITOM_SDK_LIBRARIES} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES} ${QT_LIBRARIES})
 
 set (FILES_TO_TRANSLATE ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_UI})
 itom_library_translation(QM_FILES TARGET ${target_name} FILES_TO_TRANSLATE ${FILES_TO_TRANSLATE})
