@@ -17,6 +17,9 @@ endif(NOT EXISTS ${ITOM_SDK_DIR})
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR} ${ITOM_SDK_DIR}/cmake)
+# FindLibudev.cmake of this plugin (sets LIBUDEV_FOUND) must have precedence over the
+# one of Qt6 (lib/cmake/Qt6, sets Libudev_FOUND), which is already in CMAKE_MODULE_PATH.
+list(INSERT CMAKE_MODULE_PATH 0 ${CMAKE_CURRENT_SOURCE_DIR})
 
 find_package(ITOM_SDK COMPONENTS dataobject itomCommonLib itomCommonQtLib REQUIRED)
 find_package(OpenCV REQUIRED COMPONENTS core REQUIRED)
