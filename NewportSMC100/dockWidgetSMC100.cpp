@@ -133,7 +133,7 @@ void DockWidgetSMC100::parametersChanged(QMap<QString, ito::Param> params)
     if (firstRun)
     {
         int nrOfAxis = params["numaxis"].getVal<int>();
-        ui.btnStart->setIcon(QIcon(":/widget/run_multi"));
+        ui.btnStart->setIcon(QIcon(":/widget/run_multi.svg"));
         ui.labelNrOfAxis->setNum(nrOfAxis);
         QString sID = "COM" + QString::number(params["comPort"].getVal<int>());
         ui.ctrlIDLabel->setText(sID);

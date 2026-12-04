@@ -152,7 +152,7 @@ void DockWidgetNanotecStepMotor::parametersChanged(QMap<QString, ito::Param> par
     if (firstRun)
     {
         int nrOfAxis = params["numaxis"].getVal<int>();
-        ui.btnStart->setIcon(QIcon(":/widget/run_multi"));
+        ui.btnStart->setIcon(QIcon(":/widget/run_multi.svg"));
         ui.labelNrOfAxis->setNum(nrOfAxis);
         ui.ctrlName->setText(params["deviceID"].getVal<char*>());
         QString sID = QString::number(params["devicePort"].getVal<int>());

@@ -4,5 +4,6 @@
     </qresource>
     <qresource prefix="/widget">
         <file>run.svg</file>
+        <file>run_multi.svg</file>
     </qresource>
 </RCC>
