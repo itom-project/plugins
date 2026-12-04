@@ -1,5 +1,5 @@
 <RCC>
     <qresource prefix="/dialogue">
-        <file>task_general.png</file>
+        <file>task_general.svg</file>
     </qresource>
 </RCC>

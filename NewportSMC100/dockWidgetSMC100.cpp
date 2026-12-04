@@ -74,7 +74,7 @@ void DockWidgetSMC100::createUiListEntry(const int i)
     QDoubleSpinBox *destSpin = new QDoubleSpinBox;
     destSpin->setDecimals(5);
     destSpin->setSuffix(" mm");
-    QPushButton *goBtn = new QPushButton(QIcon(":/widget/run.png"),"", frame);
+    QPushButton *goBtn = new QPushButton(QIcon(":/widget/run.svg"),"", frame);
 
     // Set Width management
     QSizePolicy sizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);

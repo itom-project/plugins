@@ -1,6 +1,6 @@
 <RCC>
   <qresource prefix="/SuperlumBS">
-    <file>laser_icon_push.png</file>
-    <file>laser_icon.png</file>
+    <file>laser_icon_push.svg</file>
+    <file>laser_icon.svg</file>
   </qresource>
 </RCC>

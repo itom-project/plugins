@@ -171,8 +171,8 @@
           </property>
           <property name="icon">
            <iconset resource="superlumBL.qrc">
-            <normaloff>:/SuperlumBS/laser_icon.png</normaloff>
-            <normalon>:/SuperlumBS/laser_icon_push.png</normalon>:/SuperlumBS/laser_icon.png</iconset>
+            <normaloff>:/SuperlumBS/laser_icon.svg</normaloff>
+            <normalon>:/SuperlumBS/laser_icon_push.svg</normalon>:/SuperlumBS/laser_icon.svg</iconset>
           </property>
           <property name="iconSize">
            <size>

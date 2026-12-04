@@ -82,7 +82,7 @@ void DockWidgetNanotecStepMotor::createUiListEntry(const int i)
     destSpin->setMinimum(-std::numeric_limits<double>::max());
     destSpin->setMaximum(std::numeric_limits<double>::max());
 
-    QPushButton *goBtn = new QPushButton(QIcon(":/widget/run.png"), "", frame);
+    QPushButton *goBtn = new QPushButton(QIcon(":/widget/run.svg"), "", frame);
     goBtn->setMaximumWidth(20);
     goBtn->setMaximumHeight(20);
     goBtn->setMinimumWidth(8);

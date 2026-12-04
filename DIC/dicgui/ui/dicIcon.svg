@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="spot" cx="19.5" cy="32" r="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0.0000" stop-color="#fde725"/>
+      <stop offset="0.0500" stop-color="#f2e521"/>
+      <stop offset="0.1000" stop-color="#cae022"/>
+      <stop offset="0.1500" stop-color="#91d742"/>
+      <stop offset="0.2000" stop-color="#52c468"/>
+      <stop offset="0.2500" stop-color="#28ab82"/>
+      <stop offset="0.3000" stop-color="#218f8c"/>
+      <stop offset="0.3500" stop-color="#2c738e"/>
+      <stop offset="0.4000" stop-color="#375a8c"/>
+      <stop offset="0.4500" stop-color="#414387"/>
+      <stop offset="0.5000" stop-color="#47307d"/>
+      <stop offset="0.5500" stop-color="#482173"/>
+      <stop offset="0.6000" stop-color="#481669"/>
+      <stop offset="0.6500" stop-color="#470e61"/>
+      <stop offset="0.7000" stop-color="#46095c"/>
+      <stop offset="0.7500" stop-color="#450558"/>
+      <stop offset="0.8000" stop-color="#440356"/>
+      <stop offset="1.0000" stop-color="#440154"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" fill="url(#spot)"/>
+</svg>
