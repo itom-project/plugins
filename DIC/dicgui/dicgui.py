@@ -275,7 +275,7 @@ class dicGui(ItomUi):
         except:
             self.buttonHandle = None
 
-        self.buttonHandle = addButton("DIC","showGUI","dicgui.show()", "ui/dicIcon.svg")
+        self.buttonHandle = addButton("DIC","showGUI","dicgui.show()", os.path.join(self.modulePath, "ui/dicIcon.svg"))
         self.GUI.show(modalLevel)
 
     def loadImageDict(self, dictPath, openItem = None):
