@@ -55,7 +55,7 @@ if(HIDAPI_REQUIREMENTS_FOUND)
         ${ITOM_SDK_INCLUDE_DIRS}
             ${CMAKE_CURRENT_SOURCE_DIR}/hidapi-0.7.0/hidapi
         #${LibUSB_INCLUDE_DIRS}
-        ${LIBUDEV_INCLUDE_DIR}
+        ${LIBUDEV_INCLUDE_DIRS}
     )
 
     set(PLUGIN_HEADERS
@@ -83,7 +83,7 @@ if(HIDAPI_REQUIREMENTS_FOUND)
             ${CMAKE_CURRENT_SOURCE_DIR}/hidapi-0.7.0/linux/hid.c
             #${CMAKE_CURRENT_SOURCE_DIR}/hidapi-0.7.0/linux/hid-libusb.c
         )
-        set(HIDAPI_LIBRARIES ${LIBUDEV_LIBRARY})
+        set(HIDAPI_LIBRARIES ${LIBUDEV_LINK_LIBRARIES}) # full paths, set by pkg_check_modules
     elseif(APPLE)
         set(PLUGIN_SOURCES
             ${CMAKE_CURRENT_SOURCE_DIR}/itomHidApi.cpp
