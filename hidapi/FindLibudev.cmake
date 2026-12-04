@@ -32,4 +32,8 @@ find_package(PkgConfig)
 pkg_check_modules(LIBUDEV libudev)
 
 include(FindPackageHandleStandardArgs)
-FIND_PACKAGE_HANDLE_STANDARD_ARGS(LIBUDEV DEFAULT_MSG LIBUDEV_FOUND)
+# The package name must match find_package(Libudev), else CMake warns about the mismatch.
+# This sets Libudev_FOUND and LIBUDEV_FOUND (used by hidapi/CMakeLists.txt).
+find_package_handle_standard_args(Libudev
+    REQUIRED_VARS LIBUDEV_LINK_LIBRARIES
+    VERSION_VAR LIBUDEV_VERSION)
