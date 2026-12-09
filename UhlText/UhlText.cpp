@@ -11,10 +11,10 @@
 //#include "common/helperCommon.h"
 #define NOMINMAX
 
-#ifdef __linux__
-    #include <unistd.h>
-#else
+#ifdef _WIN32
     #include <windows.h>
+#else
+    #include <unistd.h>
 #endif
 
 #include <qnumeric.h>

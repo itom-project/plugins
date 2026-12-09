@@ -325,12 +325,21 @@ const ito::RetVal SerialPort::setparams(const SerialPort::serParams &params)
         break;
         // mark parity
         case 3:
+#ifdef CMSPAR
             options.c_cflag |= PARENB | CMSPAR | PARODD;
+#else
+            // e.g. macOS: no mark/space parity
+            return ito::RetVal(ito::retError, 0, QObject::tr("mark parity is not supported on this platform").toLatin1().data());
+#endif
         break;
         // space parity
         case 4:
+#ifdef CMSPAR
             options.c_cflag |= PARENB | CMSPAR;
             options.c_cflag &= ~PARODD;
+#else
+            return ito::RetVal(ito::retError, 0, QObject::tr("space parity is not supported on this platform").toLatin1().data());
+#endif
         break;
         default:
             return ito::RetVal(ito::retError, 0, QObject::tr("invalid parity").toLatin1().data());
