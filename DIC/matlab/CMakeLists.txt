@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.12...3.29)
 
 set(target_name MatlabInterpolation)
 
@@ -14,9 +14,6 @@ endif()
 if (POLICY CMP0053)
     cmake_policy(SET CMP0053 NEW)
 ENDIF (POLICY CMP0053)
-if (POLICY CMP0043)
-    cmake_policy(SET CMP0043 OLD) # use COMPILE_DEFINITIONS_<CONFIG> configuration style
-ENDIF (POLICY CMP0043)
 
 #################################################################
 # Input elements for CMake GUI (Checkboxes, Paths, Strings...)
