@@ -33,6 +33,11 @@ find_package(XSD)
 
 if(XERCESC_FOUND AND XSD_FOUND)
 
+    # x3plib uses std::auto_ptr and std::ios_base::io_state, which were removed in C++17.
+    # MSVC: restore them (see https://stackoverflow.com/questions/48882439/how-to-restore-auto-ptr-in-visual-studio-c17).
+    # This must be defined before x3plib is added.
+    add_definitions(-D_HAS_AUTO_PTR_ETC=1 -D_HAS_OLD_IOSTREAMS_MEMBERS=1)
+
     add_subdirectory(x3plib/src)
 
     find_path(ISO5436_2_PATH iso5436_2.xsd
@@ -70,9 +75,6 @@ if(XERCESC_FOUND AND XSD_FOUND)
         )
 
     add_definitions(-DISO5436_2_LIBRARY)
-
-    # see https://stackoverflow.com/questions/48882439/how-to-restore-auto-ptr-in-visual-studio-c17
-    add_definitions(-D_HAS_AUTO_PTR_ETC=1)
 
     if(DEFINED MSVC_VERSION)
         # Library postfix/ prefix for different vs version

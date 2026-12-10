@@ -78,6 +78,7 @@ if(X3PIO_BPKG_EXECUTABLE)
   # existing build2 installation
   get_filename_component(_build2_bin "${X3PIO_BPKG_EXECUTABLE}" DIRECTORY)
   add_custom_target(build2)
+  add_dependencies(build2 xerces-c)
 else()
   set(_build2_bin ${_build2_root}/bin)
   set(_build2_src ${CMAKE_BINARY_DIR}/build2-toolchain)
@@ -103,6 +104,8 @@ else()
     file(TO_NATIVE_PATH "${X3PIO_VCVARSALL}" _vcvarsall_native)
     file(WRITE ${_scripts}/build2.bat
       "@echo off\r\n"
+      "rem the bootstrap can only run once in a source tree: skip it if build2 is installed\r\n"
+      "if exist \"${_build2_root_native}\\bin\\bpkg.exe\" exit /b 0\r\n"
       "rem build-msvc.bat calls batch files of the current directory\r\n"
       "set \"NoDefaultCurrentDirectoryInExePath=\"\r\n"
       "call \"${_vcvarsall_native}\" ${X3PIO_VCVARS_ARGS} >nul\r\n"
@@ -121,11 +124,17 @@ else()
     file(WRITE ${_scripts}/build2.sh
       "#!/bin/sh\n"
       "set -e\n"
+      "# the bootstrap can only run once in a source tree: skip it if build2 is installed\n"
+      "if [ -x \"${_build2_root}/bin/bpkg\" ]; then exit 0; fi\n"
       "cd \"${_build2_src}\"\n"
       "./build.sh --local --no-bdep --install-dir \"${_build2_root}\" --sudo false -j ${X3PIO_DEPS_JOBS} \"${X3PIO_CXX_COMPILER}\"\n")
     set(_build2_command sh ${_scripts}/build2.sh)
     set(_build2_depends)
   endif()
+  # The projects are built one after another (each of them already uses all cores):
+  # concurrent builds of the bootstrap and of Xerces-C++ led to sporadic failures of the
+  # compiler checks of Xerces-C++ (MSVC: C1090 PDB API call failed).
+  list(APPEND _build2_depends xerces-c)
 
   # Note: if the bootstrap fails, the toolchain source must be extracted afresh, i.e.
   # delete the directory build2-toolchain and the stamp files of build2 in the binary
@@ -152,7 +161,7 @@ endif()
 # (config.install.scope=project).
 #
 file(MAKE_DIRECTORY ${_scripts})
-set(_bpkg_packages xsd/${X3PIO_XSD_VERSION} libxsd/${X3PIO_XSD_VERSION})
+set(_bpkg_packages "xsd/${X3PIO_XSD_VERSION} libxsd/${X3PIO_XSD_VERSION}")
 if(WIN32)
   file(TO_NATIVE_PATH "${_build2_bin}" _build2_bin_native)
   file(TO_NATIVE_PATH "${_xsd_config}" _xsd_config_native)
