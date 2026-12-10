@@ -20,13 +20,16 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR} ${ITOM_SDK_DIR}/cmake)
 
 find_package(ITOM_SDK COMPONENTS dataobject itomCommonLib itomCommonQtLib REQUIRED)
-find_package(Xerces QUIET)
-find_package(XSD)
 
 include(ItomBuildMacros)
 itom_init_cmake_policy(3.12)
 itom_init_plugin_library(${target_name}) #Start the project, init compiler settings and set default configurations for plugins
 itom_find_package_qt(ON Core Widgets Xml LinguistTools)
+
+# Xerces-C++ and CodeSynthesis XSD: built from source (option X3PIO_BUILD_XSD_XERCES) or installed
+include(${CMAKE_CURRENT_SOURCE_DIR}/dependencies/x3pio_dependencies.cmake)
+find_package(Xerces QUIET)
+find_package(XSD)
 
 if(XERCESC_FOUND AND XSD_FOUND)
 
