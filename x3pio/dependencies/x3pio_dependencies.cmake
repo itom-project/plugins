@@ -43,15 +43,22 @@ if(X3PIO_BUILD_XSD_XERCES)
     set(_x3pio_xerces_lib ${_x3pio_prefix}/lib/xerces-c_3.lib)
     string(REGEX MATCH "^([0-9]+)\\.([0-9]+)" _ ${X3PIO_XERCES_VERSION})
     set(_x3pio_xerces_bin ${_x3pio_prefix}/bin/xerces-c_${CMAKE_MATCH_1}_${CMAKE_MATCH_2}.dll)
+    # Debug build of Xerces-C++ (debug postfix D)
+    set(_x3pio_xerces_lib_debug ${_x3pio_prefix}/lib/xerces-c_3D.lib)
+    set(_x3pio_xerces_bin_debug ${_x3pio_prefix}/bin/xerces-c_${CMAKE_MATCH_1}_${CMAKE_MATCH_2}D.dll)
   else()
     set(_x3pio_xsd_exe ${_x3pio_prefix}/bin/xsd)
     set(_x3pio_xerces_lib ${_x3pio_prefix}/lib/libxerces-c.a)
     set(_x3pio_xerces_bin "")
+    set(_x3pio_xerces_lib_debug ${_x3pio_xerces_lib})
+    set(_x3pio_xerces_bin_debug "")
   endif()
   set(_x3pio_files
     ${_x3pio_xsd_exe}
     ${_x3pio_xerces_lib}
     ${_x3pio_xerces_bin}
+    ${_x3pio_xerces_lib_debug}
+    ${_x3pio_xerces_bin_debug}
     ${_x3pio_prefix}/include/xercesc/util/XercesVersion.hpp
     ${_x3pio_prefix}/include/xsd/cxx/version.hxx)
 
@@ -153,6 +160,9 @@ if(X3PIO_BUILD_XSD_XERCES)
   set(XERCESC_ROOT_DIR ${_x3pio_prefix} CACHE PATH "" FORCE)
   set(XERCESC_INCLUDE ${_x3pio_prefix}/include CACHE PATH "" FORCE)
   set(XERCESC_LIBRARY ${_x3pio_xerces_lib} CACHE FILEPATH "" FORCE)
-  set(XERCESC_LIBRARY_DEBUG ${_x3pio_xerces_lib} CACHE FILEPATH "" FORCE)
+  set(XERCESC_LIBRARY_DEBUG ${_x3pio_xerces_lib_debug} CACHE FILEPATH "" FORCE)
   set(XERCESC_BINARY ${_x3pio_xerces_bin} CACHE FILEPATH "" FORCE)
+  # not set by FindXerces.cmake: debug runtime library of Xerces-C++, copied by x3pio
+  set(XERCESC_BINARY_DEBUG ${_x3pio_xerces_bin_debug} CACHE FILEPATH
+    "Debug binary file of Xerces-C (optional)" FORCE)
 endif()

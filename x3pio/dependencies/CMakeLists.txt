@@ -71,6 +71,19 @@ ExternalProject_Add(xerces-c
   INSTALL_COMMAND ${CMAKE_COMMAND} --install <BINARY_DIR> --config Release
 )
 
+if(WIN32)
+  # MSVC: additional Debug build (xerces-c_3D.lib, xerces-c_<major>_<minor>D.dll), such that
+  # the Debug build of x3pio uses the same C runtime as Xerces-C++. It is installed before
+  # the Release build, so the installed sample programs are the Release versions.
+  ExternalProject_Add_Step(xerces-c build_debug
+    COMMENT "Building and installing the Debug configuration of Xerces-C++"
+    COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config Debug --parallel ${X3PIO_DEPS_JOBS}
+    COMMAND ${CMAKE_COMMAND} --install <BINARY_DIR> --config Debug
+    DEPENDEES build
+    DEPENDERS install
+  )
+endif()
+
 #
 # build2 toolchain
 #

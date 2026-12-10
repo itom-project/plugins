@@ -246,7 +246,12 @@ else(LINUX)
    set(ZLIBNAME "zlibwapi")
 endif(LINUX)
 
-target_link_libraries(${iso54362xmlNAME} ${XERCESC_LIBRARY} ${ZLIBNAME})
+if(X3PIO_XERCESC_LIBRARIES)
+   # set by x3pio (with the Debug build of Xerces-C++, if available)
+   target_link_libraries(${iso54362xmlNAME} ${X3PIO_XERCESC_LIBRARIES} ${ZLIBNAME})
+else()
+   target_link_libraries(${iso54362xmlNAME} ${XERCESC_LIBRARY} ${ZLIBNAME})
+endif()
 
 install(TARGETS  ${iso54362xmlNAME}
        RUNTIME DESTINATION bin
