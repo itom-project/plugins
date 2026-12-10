@@ -27,74 +27,24 @@
 #include <qvariant.h>
 #include <qnumeric.h>
 
-//#undef LAPACKE
 #define FITWITHDOUBLEPRECISION 1 //1 if double precision, else 0 (float)
 
 #if FITWITHDOUBLEPRECISION == 1 //double -> much more precise for big matrices
     typedef ito::float64 MATTYPE;
     #define TYPEID ito::tFloat64
     #define CVTYPEID CV_64FC1
-    #define LAPACKE_FCT_NAME(SUFFIX) LAPACKE_d ## SUFFIX
 #else
     typedef ito::float32 MATTYPE;
     #define TYPEID ito::tFloat32
     #define CVTYPEID CV_32FC1
-    #define LAPACKE_FCT_NAME(SUFFIX) LAPACKE_s ## SUFFIX
 #endif
 
 #define CVMATREF_2DREAL(mat,m,n)  *( (MATTYPE*)(mat->data + mat->step[0]*(m) + mat->step[1]*(n)) )
 
-#if defined LAPACKE
-#define LAPACK_COMPLEX_CUSTOM
-#include <complex>
-#define lapack_complex_float std::complex<float>
-#define lapack_complex_double std::complex<double>
-#include <lapacke.h>
-
-#define DEF_REALMAT(NAME)                                                                      \
-        MATTYPE* NAME = NULL;                                                                      \
-        int NAME##__rows;
-#define ALLOC_REALMAT(NAME, ROWS, COLS)                                                        \
-        NAME = new (std::nothrow) MATTYPE[(ROWS) * (COLS)];                                        \
-        NAME##__rows = (ROWS);
-#define DELETE_REALMAT(NAME)                                                                   \
-        delete[] NAME;                                                                             \
-        NAME = NULL;
-#define REALMAT_REF(MAT, M, N) MAT[(N) * MAT##__rows + (M)]
-#else
-    #define DEF_REALMAT(NAME) cv::Mat *NAME = NULL;
-    #define ALLOC_REALMAT(NAME, ROWS, COLS)  NAME = new (std::nothrow) cv::Mat((ROWS), (COLS), CVTYPEID);
-    #define DELETE_REALMAT(NAME) delete NAME; NAME = NULL;
-    #define REALMAT_REF(MAT,M,N)  CVMATREF_2DREAL(MAT,M,N)
-#endif
-
-//-------------------------------------------------------------------------------------------------------------------------
-void printFortranMatrix(const char* name, float *vals, int m, int n)
-{
-    std::cout << "Matrix " << name << "\n" << std::endl;
-    for (int i = 0 ; i < m; ++i)
-    {
-        for (int j = 0; j < n; ++j)
-        {
-            std::cout << vals[j * m + i] << ", ";
-        }
-        std::cout << "\n" << std::endl;
-    }
-}
-
-//-------------------------------------------------------------------------------------------------------------------------
-void printFortranMatrix(const char* name, double *vals, int m, int n)
-{
-    std::cout << "Matrix " << name << "\n" << std::endl;
-    for (int i = 0 ; i < m; ++i)
-    {
-        for (int j = 0; j < n; ++j)
-        {
-            std::cout << vals[j * m + i] << ", ";
-        }
-        std::cout << "\n" << std::endl;
-    }
-}
+#define DEF_REALMAT(NAME) cv::Mat *NAME = NULL;
+#define ALLOC_REALMAT(NAME, ROWS, COLS)  NAME = new (std::nothrow) cv::Mat((ROWS), (COLS), CVTYPEID);
+#define DELETE_REALMAT(NAME) delete NAME; NAME = NULL;
+#define REALMAT_REF(MAT,M,N)  CVMATREF_2DREAL(MAT,M,N)
 
 //-------------------------------------------------------------------------------------------------------------------------
 /*static*/ ito::RetVal FittingFilters::calcPolyfitWeighted2DRegularGrid(const ito::DataObject *dataZ, int orderX, int orderY, std::vector<double> &coefficients, double reduceFactor /*= -1.0*/, const ito::DataObject *weights /*= NULL*/)
@@ -449,7 +399,6 @@ template<typename _Tp> /*static*/ ito::RetVal FittingFilters::calcPolyfitWeighte
         //std::cout << "vandermonde aufbau: "  << (double)(cv::getTickCount() - timer)/cv::getTickFrequency() << "\n" << std::endl;
         //timer = cv::getTickCount();
 
-#ifndef LAPACKE
         try
         {
             //solve least squares problem
@@ -470,188 +419,6 @@ template<typename _Tp> /*static*/ ito::RetVal FittingFilters::calcPolyfitWeighte
             retval += ito::RetVal(ito::retError,0, (exc.err).c_str());
             return retval;
         }
-#else
-        //direct solving
-        lapack_int info, lm, ln, lnrhs, llda, lldb, lmn, lwork;
-        lm = nrOfPoints;
-        ln = vcols;
-        lnrhs = 1;
-        llda = nrOfPoints;
-        lldb = nrOfPoints;
-        lmn = std::min(lm,ln);
-
-        if (1)
-        {
-
-            //this is the faster implementation: first qr, then solve (see numpy linalg.qr)
-            _Tp *tau = new _Tp[ lmn ];
-            memset(tau, 0, sizeof(_Tp) * lmn);
-//                lwork = 1;
-            _Tp *work = new _Tp[1];
-            work[0] = 0;
-
-            //printFortranMatrix("V", V, lm, ln);
-
-            //calculate optimal size of work data 'work'
-            info = LAPACKE_FCT_NAME(geqrf_work)(LAPACK_COL_MAJOR, lm, ln, V, llda, tau, work, -1);
-            lwork = static_cast<int>( std::abs( work[0] ));
-            delete[] work;
-
-            if (info != 0)
-            {
-                retval += ito::RetVal(ito::retError,0,"error when calculating optimal work for qr factorization");
-            }
-            else
-            {
-                //do qr decomposition
-                work = new _Tp[lwork];
-                memset(work,0,sizeof(_Tp)*lwork);
-
-                info = LAPACKE_FCT_NAME(geqrf_work)(LAPACK_COL_MAJOR, lm, ln, V, llda, tau, work, lwork);
-                delete[] work;
-
-                if (info != 0)
-                {
-                    retval += ito::RetVal(ito::retError,0,"illegal value in input data (qr factorization)");
-                }
-                else
-                {
-                    //generate R (size min(M,N) x N)
-                    _Tp *R = new _Tp[lmn * ln];
-                    memset(R, 0, sizeof(_Tp) * ln * lmn);
-
-                    for (lapack_int i=0; i < lmn; ++i)
-                    {
-                        memcpy( &(R[i * lmn]), &(V[i * lm]), sizeof(_Tp) * (i+1));
-                    }
-
-                    //printFortranMatrix("R", R, lmn, ln);
-
-
-                    //now build orthonormal matrix q from V
-
-                    //determine optimal lwork
-                    lwork = 1;
-                    work = new _Tp[lwork];
-                    memset(work,0,sizeof(_Tp)*lwork);
-                    info = LAPACKE_FCT_NAME(orgqr_work)(LAPACK_COL_MAJOR, lm, lmn, lmn, V, lm, tau, work, -1);
-                    lwork = static_cast<int>(std::abs(work[0]));
-                    delete[] work;
-
-                    if (info != 0)
-                    {
-                        retval += ito::RetVal(ito::retError,0,"error when calculating optimal work for qr factorization");
-                    }
-                    else
-                    {
-                        //compute q (size: M x min(M,n))
-                        work = new _Tp[lwork];
-                        memset(work,0,sizeof(_Tp)*lwork);
-                        info = LAPACKE_FCT_NAME(orgqr_work)(LAPACK_COL_MAJOR, lm, lmn, lmn, V, lm, tau, work, lwork);
-                        delete[] work;
-
-                        if (info != 0)
-                        {
-                            retval += ito::RetVal(ito::retError,0,"error when calculating optimal work for qr factorization");
-                        }
-                        else
-                        {
-                            //_Tp *Q = new _Tp[lmn * lm]; //lm x lmn
-                            //memcpy(Q,V, sizeof(_Tp) * lmn * lm);
-                            //printFortranMatrix("Q", Q, lm, lmn);
-
-
-                            //now solve equation R*x = Q.T * Vals for x
-
-                            //Q.T * Vals = B
-                            // sizeof B [lmn x 1]
-                            // Q are the first (lm * lmn) elements of V
-                            _Tp *B = new _Tp[lmn];
-                            memset(B, 0, sizeof(_Tp) * lmn);
-
-                            for (int i = 0; i < lmn; ++i)
-                            {
-                                for (int j = 0; j < lm; ++j)
-                                {
-                                    //B[i] = Q[j,i] * Vals[j]
-                                    B[i] += V[ i * lm + j ] * Vals[j]; //since the first lm*lmn elements of V are the first lm*lmn elements of Q, we don't need to create Q and can directly use V
-                                }
-                            }
-
-                            /*delete[] Q;
-                            Q = NULL;*/
-                            //printFortranMatrix("Vals", Vals, lm, 1);
-                            //printFortranMatrix("B", B, lmn, 1);
-
-                            lapack_int *pivots = new lapack_int[lm];
-                            memset(pivots,0,sizeof(lapack_int) * lm);
-                            info = LAPACKE_FCT_NAME(gesv_work)(LAPACK_COL_MAJOR, lmn, 1, R, lmn, pivots, B, lm);
-
-                            delete[] pivots;
-                            pivots = NULL;
-
-                            //std::cout << "qr-solver (lapack): "  << (double)(cv::getTickCount() - timer)/cv::getTickFrequency() << "\n" << std::endl;
-                            //timer = cv::getTickCount();
-
-                            if (info == 0)
-                            {
-                                coefficients.clear();
-                                coefficients.reserve(vcols);
-
-                                for(int i = 0; i < vcols; ++i)
-                                {
-                                    coefficients.push_back( B[i] );
-                                }
-                            }
-                            else if (info < 0)
-                            {
-                                retval += ito::RetVal(ito::retError,0,"illegal value in input data");
-                            }
-                            else
-                            {
-                                retval += ito::RetVal(ito::retError,0,"Matrix has no full rank. Please provide more independent input data points for the given orders");
-                            }
-                            delete[] B;
-                            B = NULL;
-                        }
-                    }
-
-                    delete[] R;
-                    R = NULL;
-
-                }
-            }
-
-            delete[] tau;
-
-        }
-        else //direct solving (slower)
-        {
-            info = LAPACKE_FCT_NAME(gels)(LAPACK_COL_MAJOR, 'N', lm, ln, lnrhs, V, llda, Vals, lldb);
-
-            //std::cout << "qr-solver (lapack): "  << (double)(cv::getTickCount() - timer)/cv::getTickFrequency() << "\n" << std::endl;
-            //timer = cv::getTickCount();
-
-            if (info == 0)
-            {
-                coefficients.clear();
-                coefficients.reserve(vcols);
-
-                for(int i = 0; i < vcols; ++i)
-                {
-                    coefficients.push_back( Vals[i] );
-                }
-            }
-            else if (info < 0)
-            {
-                retval += ito::RetVal(ito::retError,0,"illegal value in input data");
-            }
-            else
-            {
-                retval += ito::RetVal(ito::retError,0,"Matrix has no full rank. Please provide more independent input data points for the given orders");
-            }
-        }
-#endif
     }
 
     DELETE_REALMAT(V)

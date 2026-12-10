@@ -26,7 +26,6 @@ find_package(OpenCV REQUIRED COMPONENTS core imgproc REQUIRED)
 if(OpenCV_VERSION VERSION_LESS "3.0")
 	message(FATAL_ERROR "OpenCV version ${OpenCV_VERSION} found, but version 3.0 or higher is required (supports 3.x, 4.x, and 5.0+)")
 endif()
-find_package(LAPACKE)
 find_package(OpenMP QUIET)
 
 include(ItomBuildMacros)
@@ -55,18 +54,6 @@ if(OpenCV_FOUND AND OPENMP_FOUND)
         ${CMAKE_CURRENT_BINARY_DIR}/gitVersion.h
     )
 
-    if(${LAPACKE_FOUND})
-        set(PLUGIN_HEADERS ${PLUGIN_HEADERS}
-            ${LAPACKE_INCLUDE_DIR}/lapacke.h
-        )
-
-        include_directories(
-            ${LAPACKE_INCLUDE_DIR}
-        )
-
-        # add_definitions(-DLAPACKE -DADD_ -DHAVE_LAPACKE_CONFIG_H -DLAPACK_COMPLEX_CUSTOM )
-    endif()
-
     set(PLUGIN_UI
     )
 
@@ -90,7 +77,7 @@ if(OpenCV_FOUND AND OPENMP_FOUND)
     # Qt: enable all automoc, autouic and autorcc.
     set_target_properties(${target_name} PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
-    target_link_libraries(${target_name} ${ITOM_SDK_LIBRARIES} ${OpenCV_LIBS} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES} ${LAPACKE_LIBRARIES})
+    target_link_libraries(${target_name} ${ITOM_SDK_LIBRARIES} ${OpenCV_LIBS} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES})
 
     #translation
     set(FILES_TO_TRANSLATE ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_UI})
@@ -102,22 +89,10 @@ if(OpenCV_FOUND AND OPENMP_FOUND)
     set(COPY_SOURCES "")
     set(COPY_DESTINATIONS "")
 
-    if(WIN32)
-        if(${LAPACKE_FOUND})
-        foreach(__LIB ${LAPACKE_RUNTIME_LIBRARIES})
-            itom_post_build_copy_files_to_lib_folder(${target_name} __LIB)
-            message(STATUS ${__LIB})
-        endforeach(__LIB)
-        endif(${LAPACKE_FOUND})
-    endif(WIN32)
-
     itom_add_pluginlibrary_to_copy_list(${target_name} COPY_SOURCES COPY_DESTINATIONS)
     itom_add_plugin_qm_files_to_copy_list(${target_name} QM_FILES COPY_SOURCES COPY_DESTINATIONS)
     itom_post_build_copy_files(${target_name} COPY_SOURCES COPY_DESTINATIONS)
 
 else(OpenCV_FOUND AND OPENMP_FOUND)
     message(FATAL_ERROR "${target_name}-Dependency OpenCV  and/or OpenMP could not be found. ${target_name} will not be build")
-    if(NOT LAPACKE_FOUND)
-        message(FATAL_ERROR "${target_name}-Dependency LAPACKE could not be found. ${target_name} will not be build")
-    endif(NOT LAPACKE_FOUND)
 endif(OpenCV_FOUND AND OPENMP_FOUND)
