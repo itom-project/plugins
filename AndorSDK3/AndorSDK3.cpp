@@ -26,6 +26,7 @@
 #include <qstringlist.h>
 #include <QtCore/QtPlugin>
 #include <qmetaobject.h>
+#include <cstdint>
 
 #include "DockWidgetAndorSDK3.h"
 #include "DialogAndorSDK3.h"
@@ -1749,7 +1750,7 @@ ito::RetVal AndorSDK3::checkData(ito::DataObject *externalDataObject)
 
         //Allocate a number of memory buffers to store frames
         m_buffer.buffer = new unsigned char[bufferSize + 7];
-        m_buffer.alignedBuffer = reinterpret_cast<unsigned char*>((reinterpret_cast<unsigned long>(m_buffer.buffer) + 7) & ~7);
+        m_buffer.alignedBuffer = reinterpret_cast<unsigned char*>((reinterpret_cast<uintptr_t>(m_buffer.buffer) + 7) & ~7);
     }
 
     return ito::retOk;

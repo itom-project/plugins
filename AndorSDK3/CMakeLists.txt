@@ -33,13 +33,8 @@ itom_init_plugin_library(${target_name}) #Start the project, init compiler setti
 itom_find_package_qt(ON Core LinguistTools Widgets)
 
 if(MSVC)
-    # Qt disables the native wchar_t type, do it too to avoid linking issues
-    # well that changed in qt5 so go back to built-in type
-    if(QT5_FOUND)
-        set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Zc:wchar_t" )
-    else()
-        set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Zc:wchar_t-" )
-    endif()
+    # Qt5 and Qt6 use the native wchar_t type
+    set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Zc:wchar_t" )
 endif()
 
 find_path(ANDOR_SDK3_DIR "atcore.h" HINTS "C:/Program Files/Andor SDK3")
@@ -114,7 +109,7 @@ if(ANDOR_SDK3_DIR)
 
     set_target_properties(${target_name} PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
-    target_link_libraries(${target_name} ${OpenCV_LIBS} ${ITOM_SDK_LIBRARIES} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES} ${ANDOR_SDK3_LIBRARY})
+    target_link_libraries(${target_name} ${OpenCV_LIBS} ${ITOM_SDK_LIBRARIES} ${QT5_LIBRARIES} ${QT_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES} ${ANDOR_SDK3_LIBRARY})
 
     set(FILES_TO_TRANSLATE ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_UI})
     itom_library_translation(QM_FILES TARGET ${target_name} FILES_TO_TRANSLATE ${FILES_TO_TRANSLATE})
