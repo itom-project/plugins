@@ -84,6 +84,14 @@ if(LibUSB_FOUND)
     itom_add_plugin_qm_files_to_copy_list(${target_name} QM_FILES COPY_SOURCES COPY_DESTINATIONS)
     itom_post_build_copy_files(${target_name} COPY_SOURCES COPY_DESTINATIONS)
 
+    # copy the libusb dll (e.g. of the itom externals: <libusb>/bin) into the lib folder of itom
+    if(WIN32)
+        file(GLOB LibUSB_DLLS "${LibUSB_LIBRARY_DIR}/../bin/libusb*.dll")
+        if(LibUSB_DLLS)
+            itom_post_build_copy_files_to_lib_folder(${target_name} LibUSB_DLLS)
+        endif()
+    endif()
+
 else(LibUSB_FOUND)
     message(SEND_ERROR "${target_name}-API directory could not be found. ${target_name} will not be build")
 endif(LibUSB_FOUND)

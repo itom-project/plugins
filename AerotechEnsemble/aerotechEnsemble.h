@@ -33,7 +33,13 @@
 #include <qlibrary.h>
 #include <qevent.h>
 
+// itom (common/typeDefs.h) and the Ensemble SDK both define the macro DEPRECATED:
+// hide the itom version while the SDK headers are parsed, restore it afterwards.
+#pragma push_macro("DEPRECATED")
+#undef DEPRECATED
 #include "Ensemble.h"
+#undef DEPRECATED
+#pragma pop_macro("DEPRECATED")
 
 //----------------------------------------------------------------------------------------------------------------------------------
 /** @class AerotechEnsembleInterface
