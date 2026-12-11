@@ -496,8 +496,11 @@ Journal of Strain Analysis 47(3), 2012");
         if (startx < 0 || endx < 0 || startx >= inFieldRef.getSize(1) - 1 || endx >= inFieldRef.getSize(1) - 1
             || starty < 0 || endy < 0 || starty >= inFieldRef.getSize(0) - 1 || endy >= inFieldRef.getSize(0) - 1)
         {
-            retVal += ito::RetVal(ito::retWarning, 0, tr("Skipped cell #%1 due to invalid dimensions").arg(nPos).toLatin1().data());
-            continue;
+            // full-field DIC needs every element of the mesh: a cell touching or leaving the image would leave
+            // its nodes without data (empty patches -> OpenCV exception in the assembly). Error instead of skip.
+            retVal += ito::RetVal(ito::retError, 0, tr("Cell #%1 (x %2..%3, y %4..%5) lies outside the image or touches its last row/column; "
+                "the mesh needs a margin of at least one pixel").arg(nPos).arg(startx).arg(endx).arg(starty).arg(endy).toLatin1().data());
+            return retVal;
         }
         if (startx > endx || starty > endy)
         {
