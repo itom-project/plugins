@@ -1489,7 +1489,7 @@ ito::RetVal FireGrabber::init(QVector<ito::ParamBase> *paramsMand, QVector<ito::
         m_params["sizey"].setVal<double>(yInfo.MaxValue);
         m_params["x1"].setVal<double>(xInfo.MaxValue - 1);
         m_params["y1"].setVal<double>(yInfo.MaxValue - 1);
-        int roi[] = { 0, 0, xInfo.MaxValue, yInfo.MaxValue };
+        int roi[] = { 0, 0, static_cast<int>(xInfo.MaxValue), static_cast<int>(yInfo.MaxValue) };
         m_params["roi"].setVal<int*>(roi, 4);
 
         Result = Camera.GetParameterInfo(FGP_XSIZE, &xInfo);

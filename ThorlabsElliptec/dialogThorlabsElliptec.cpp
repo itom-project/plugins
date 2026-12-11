@@ -197,7 +197,7 @@ ito::RetVal DialogThorlabsElliptec::observeInvocation(ItomSharedSemaphore* waitC
     ito::RetVal retval;
     bool timeout = false;
     int aliveCounter = 20; // check alive every 10 seconds
-    bool alive;
+    bool alive = false;
 
     while (!timeout && waitCond->waitAndProcessEvents(500) == false)
     {

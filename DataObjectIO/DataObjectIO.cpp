@@ -7665,7 +7665,7 @@ struct Buffer
                                 std::cout
                                     << "type: " << QByteArray::number(buffers[i].bufferType).data()
                                     << ", sensor counter: "
-                                    << QByteArray::number(buffers[i].sensorCounter >> 32).data()
+                                    << QByteArray::number(buffers[i].sensorCounter >> 28).data()
                                     << ", num buffers (planes): "
                                     << QByteArray::number(
                                            (unsigned int)(buffers[i].pointers.size()))
