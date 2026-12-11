@@ -556,6 +556,9 @@
         retval += ito::RetVal(ito::retError, 0, tr("no model could be fit to given point cloud").toLatin1().data());
     }
 
+    // indices of the inliers in the input point cloud (pcl::Indices may have another index type than int)
+    std::vector<int> inlierIndices(fitInliers->indices.begin(), fitInliers->indices.end());
+
     if(!retval.containsError())
     {
         if(doGenericOutPut)
@@ -573,7 +576,7 @@
                     result[i] = fitCoefficients->values[i];
                 }
                 paramsOut->data()[0].setVal<double*>(result, numOfCoeffs); // Positions
-                paramsOut->data()[1].setVal<int>(fitInliers->indices.size());
+                paramsOut->data()[1].setVal<int*>(inlierIndices.data(), (int)inlierIndices.size()); // inliers
                 free(result);
                 result = NULL;
             }
@@ -592,7 +595,7 @@
 
                     paramsOut->data()[0].setVal<double*>(vec, 3);
                     paramsOut->data()[1].setVal<double>(fitCoefficients->values[3]);
-                    paramsOut->data()[2].setVal<int>(fitInliers->indices.size());
+                    paramsOut->data()[2].setVal<int*>(inlierIndices.data(), (int)inlierIndices.size()); // inliers
 
                     break;
                 }
@@ -603,7 +606,7 @@
 
                     paramsOut->data()[0].setVal<double*>(points, 3);
                     paramsOut->data()[1].setVal<double*>(vec, 3);
-                    paramsOut->data()[2].setVal<int>(fitInliers->indices.size());
+                    paramsOut->data()[2].setVal<int*>(inlierIndices.data(), (int)inlierIndices.size()); // inliers
 
                     break;
                 }
@@ -615,7 +618,7 @@
                     paramsOut->data()[0].setVal<double*>(points, 3);
                     paramsOut->data()[1].setVal<double*>(vec, 3);
                     paramsOut->data()[2].setVal<double>(fitCoefficients->values[6]); //radius
-                    paramsOut->data()[3].setVal<int>(fitInliers->indices.size());
+                    paramsOut->data()[3].setVal<int*>(inlierIndices.data(), (int)inlierIndices.size()); // inliers
 
                     break;
                 }
@@ -627,7 +630,7 @@
 
                     paramsOut->data()[0].setVal<double*>(points, 3); // Positions
                     paramsOut->data()[1].setVal<double>(fitCoefficients->values[3]); //radius
-                    paramsOut->data()[2].setVal<int>(fitInliers->indices.size());
+                    paramsOut->data()[2].setVal<int*>(inlierIndices.data(), (int)inlierIndices.size()); // inliers
                     break;
                 }
                 case pcl::SACMODEL_CIRCLE2D:
@@ -638,7 +641,7 @@
 
                     paramsOut->data()[0].setVal<double*>(points, 2); // Positions
                     paramsOut->data()[1].setVal<double>(fitCoefficients->values[2]); //radius
-                    paramsOut->data()[2].setVal<int>(fitInliers->indices.size());
+                    paramsOut->data()[2].setVal<int*>(inlierIndices.data(), (int)inlierIndices.size()); // inliers
                     break;
                 }
                 case pcl::SACMODEL_CIRCLE3D:
@@ -651,7 +654,7 @@
                     paramsOut->data()[1].setVal<double*>(normal, 3); // Normal
                     paramsOut->data()[2].setVal<double>(fitCoefficients->values[3]); //radius
 
-                    paramsOut->data()[3].setVal<int>(fitInliers->indices.size());
+                    paramsOut->data()[3].setVal<int*>(inlierIndices.data(), (int)inlierIndices.size()); // inliers
                     break;
                 }
                 case pcl::SACMODEL_CONE:
@@ -662,7 +665,7 @@
                     paramsOut->data()[0].setVal<double*>(points, 3);
                     paramsOut->data()[1].setVal<double*>(vec, 3);
                     paramsOut->data()[2].setVal<double>(fitCoefficients->values[6]); //opening angle
-                    paramsOut->data()[3].setVal<int>(fitInliers->indices.size());
+                    paramsOut->data()[3].setVal<int*>(inlierIndices.data(), (int)inlierIndices.size()); // inliers
 
                     break;
                 }

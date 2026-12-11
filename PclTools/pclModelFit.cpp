@@ -185,7 +185,7 @@ Models with * need an input cloud where normal vectors are defined.");
 
     paramsOut->clear();
     paramsOut->append(ito::Param("coefficientsModel", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("Vector with the model coefficients according to model definition.").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::Int | ito::ParamBase::Out, NULL, tr("number of points considered after filtering outliers (due to RANSAC principle)").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
     return retval;
 }
 
@@ -263,7 +263,11 @@ Cone (6). Output is the orientation vector (v), the tip point (p) and the openin
 * v_x \n\
 * v_y \n\
 * v_z \n\
-* angle");
+* angle \n\
+\n\
+The output 'inliers' contains the indices of the inliers in the point cloud that is internally created from \n\
+the data object (NaN and Inf values are removed, randomly sampled if randomSamples is less than 65356). \n\
+They are no direct indices of the data object.");
 
 //----------------------------------------------------------------------------------------------------------------------------------
 /*static*/ ito::RetVal PclTools::pclFitModelDObjParams(QVector<ito::Param> *paramsMand, QVector<ito::Param> *paramsOpt, QVector<ito::Param> *paramsOut)
@@ -403,7 +407,7 @@ const QString PclTools::pclFitCylinderDOC = QObject::tr("fits a cylindrical mode
     paramsOut->append(ito::Param("point", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("point on axis of symmetry of cylinder").toLatin1().data()));
     paramsOut->append(ito::Param("orientationVector", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("axis of symmetry of cylinder").toLatin1().data()));
     paramsOut->append(ito::Param("radius", ito::ParamBase::Double | ito::ParamBase::Out, NULL, tr("fitted radius of cylinder").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::Int | ito::ParamBase::Out, NULL, tr("number of points considered after filtering outliers (due to RANSAC principle)").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
     return retval;
 }
 
@@ -441,7 +445,7 @@ const QString PclTools::pclFitSphereDOC = QObject::tr("fits a spherical model to
     paramsOut->clear();
     paramsOut->append(ito::Param("point", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting center point of spehre").toLatin1().data()));
     paramsOut->append(ito::Param("radius", ito::ParamBase::Double | ito::ParamBase::Out, NULL, tr("resulting fitted radius of sphere").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::Int | ito::ParamBase::Out, NULL, tr("number of points considered after filtering outliers (due to RANSAC principle)").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
     return retval;
 }
 
@@ -479,7 +483,7 @@ const QString PclTools::pclFitCircle2DDOC = QObject::tr("fits a planar circle mo
     paramsOut->clear();
     paramsOut->append(ito::Param("point", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting center point (xy) of circle").toLatin1().data()));
     paramsOut->append(ito::Param("radius", ito::ParamBase::Double | ito::ParamBase::Out, NULL, tr("resulting fitted radius of circle").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::Int | ito::ParamBase::Out, NULL, tr("number of points considered after filtering outliers (due to RANSAC principle)").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
     return retval;
 }
 
@@ -522,7 +526,7 @@ const QString PclTools::pclFitCircle3DDOC = QObject::tr("fits a 3D-circle model 
     paramsOut->append(ito::Param("point", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting center point of the circle").toLatin1().data()));
     paramsOut->append(ito::Param("orientationVector", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting normal vector").toLatin1().data()));
     paramsOut->append(ito::Param("radius", ito::ParamBase::Double | ito::ParamBase::Out, NULL, tr("resulting fitted radius of the circle").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::Int | ito::ParamBase::Out, NULL, tr("number of points considered after filtering outliers (due to RANSAC principle)").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
 
     return retval;
 }
@@ -564,7 +568,7 @@ const QString PclTools::pclFitPlaneDOC = QObject::tr("fits a plane model to the 
     paramsOut->clear();
     paramsOut->append(ito::Param("orientationVector", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting normal vector").toLatin1().data()));
     paramsOut->append(ito::Param("value", ito::ParamBase::Double | ito::ParamBase::Out, NULL, tr("resulting last value of Hesse Form").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::Int | ito::ParamBase::Out, NULL, tr("number of points considered after filtering outliers (due to RANSAC principle)").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
 
     return retval;
 }
@@ -606,7 +610,7 @@ const QString PclTools::pclFitLineDOC = QObject::tr("fits a line model to the gi
     paramsOut->clear();
     paramsOut->append(ito::Param("point", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting point on the line").toLatin1().data()));
     paramsOut->append(ito::Param("orientationVector", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting orientation vector").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::Int | ito::ParamBase::Out, NULL, tr("number of points considered after filtering outliers (due to RANSAC principle)").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
 
     return retval;
 }
@@ -650,7 +654,7 @@ const QString PclTools::pclFitConeDOC = QObject::tr("fits a conical model to the
     paramsOut->append(ito::Param("point", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting point on the line").toLatin1().data()));
     paramsOut->append(ito::Param("orientationVector", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting orientation vector").toLatin1().data()));
     paramsOut->append(ito::Param("openingAgle", ito::ParamBase::Double | ito::ParamBase::Out, NULL, tr("resulting opening angle in radiant").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::Int | ito::ParamBase::Out, NULL, tr("number of points considered after filtering outliers (due to RANSAC principle)").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
 
     return retval;
 }
