@@ -19,7 +19,12 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR} ${ITOM_SDK_DIR}/cmake)
 
 find_package(ITOM_SDK COMPONENTS dataobject itomCommonLib itomCommonQtLib itomWidgets REQUIRED)
-find_package(OpenCV COMPONENTS core REQUIRED)
+find_package(OpenCV REQUIRED COMPONENTS core REQUIRED)
+
+# Verify OpenCV version is 3.0 or higher
+if(OpenCV_VERSION VERSION_LESS "3.0")
+	message(FATAL_ERROR "OpenCV version ${OpenCV_VERSION} found, but version 3.0 or higher is required (supports 3.x, 4.x, and 5.0+)")
+endif()
 find_package(LibUSB)
 
 include(ItomBuildMacros)
@@ -78,6 +83,14 @@ if(LibUSB_FOUND)
     itom_add_pluginlibrary_to_copy_list(${target_name} COPY_SOURCES COPY_DESTINATIONS)
     itom_add_plugin_qm_files_to_copy_list(${target_name} QM_FILES COPY_SOURCES COPY_DESTINATIONS)
     itom_post_build_copy_files(${target_name} COPY_SOURCES COPY_DESTINATIONS)
+
+    # copy the libusb dll (e.g. of the itom externals: <libusb>/bin) into the lib folder of itom
+    if(WIN32)
+        file(GLOB LibUSB_DLLS "${LibUSB_LIBRARY_DIR}/../bin/libusb*.dll")
+        if(LibUSB_DLLS)
+            itom_post_build_copy_files_to_lib_folder(${target_name} LibUSB_DLLS)
+        endif()
+    endif()
 
 else(LibUSB_FOUND)
     message(SEND_ERROR "${target_name}-API directory could not be found. ${target_name} will not be build")

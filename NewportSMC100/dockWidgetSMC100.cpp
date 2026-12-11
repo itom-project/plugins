@@ -74,7 +74,7 @@ void DockWidgetSMC100::createUiListEntry(const int i)
     QDoubleSpinBox *destSpin = new QDoubleSpinBox;
     destSpin->setDecimals(5);
     destSpin->setSuffix(" mm");
-    QPushButton *goBtn = new QPushButton(QIcon(":/widget/run.png"),"", frame);
+    QPushButton *goBtn = new QPushButton(QIcon(":/widget/run.svg"),"", frame);
 
     // Set Width management
     QSizePolicy sizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
@@ -133,7 +133,7 @@ void DockWidgetSMC100::parametersChanged(QMap<QString, ito::Param> params)
     if (firstRun)
     {
         int nrOfAxis = params["numaxis"].getVal<int>();
-        ui.btnStart->setIcon(QIcon(":/widget/run_multi"));
+        ui.btnStart->setIcon(QIcon(":/widget/run_multi.svg"));
         ui.labelNrOfAxis->setNum(nrOfAxis);
         QString sID = "COM" + QString::number(params["comPort"].getVal<int>());
         ui.ctrlIDLabel->setText(sID);

@@ -190,7 +190,7 @@ class hbmMeasureSeries(ItomUi):
         except:
             self.buttonHandle = None
 
-        self.buttonHandle = addButton("SpiderLTM","showGUI","hbmMeas.show()", "ui/spider.png")
+        self.buttonHandle = addButton("SpiderLTM","showGUI","hbmMeas.show()", os.path.join(self.ownDir, "UI/Spider.svg"))
         if self.gui == None:
             uiFile = os.path.join(self.ownDir, "UI/measureSeries.ui")
             uiFile = os.path.abspath(uiFile)

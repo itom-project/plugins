@@ -120,7 +120,7 @@ typedef struct
     uint8                   m_SourceType;
 } TriggerType;
 
-typedef struct MeasConfigType
+struct MeasConfigType
 {
     uint16                  m_StartPixel = 0;
     uint16                  m_StopPixel = MAX_NR_PIXELS;

@@ -316,7 +316,7 @@ Depending on the orders, the fitted polynomial, whose coefficients are returned 
 
 The coefficients p_ij are stored in the coefficients vector in the order they appear in the equation above.
 
-The solver uses a Vandermonde matrix V as solving strategy and tries to solve V*p=Z, where Z are the valid values of the input data object. The overdetermined system of linear equations is finally solved using a QR factorization of V. If this module is compiled with LAPACK, its solvers are used, else the solve-command of OpenCV (slower) is called. In order to speed up the calculation you can use the parameter &apos;reduceFactor&apos;. If it is set to any value &gt;= 1, The input plane is divided into a grid of (orderY+1)*reduceFactor x (orderX+1)*reduceFactor rectangles. In every rectangle an arbitrary valid value is selected and used for the determination only. If no valid value could be found after a certain number of new random values, no value is taken from this rectangle. The algorithm returns an error if less values could have been selected than are needed for the fit of given orders.
+The solver uses a Vandermonde matrix V as solving strategy and tries to solve V*p=Z, where Z are the valid values of the input data object. The overdetermined system of linear equations is finally solved using a QR factorization of V. The solve-command of OpenCV is used for this. In order to speed up the calculation you can use the parameter &apos;reduceFactor&apos;. If it is set to any value &gt;= 1, The input plane is divided into a grid of (orderY+1)*reduceFactor x (orderX+1)*reduceFactor rectangles. In every rectangle an arbitrary valid value is selected and used for the determination only. If no valid value could be found after a certain number of new random values, no value is taken from this rectangle. The algorithm returns an error if less values could have been selected than are needed for the fit of given orders.
 
 The definition of the polynomial function is slightly different than the one used in the similar fitting function &apos;fitPolynom2D&apos;.</source>
         <translation type="unfinished"></translation>
@@ -340,7 +340,7 @@ Depending on the orders, the fitted polynomial, whose coefficients are returned 
 
 The coefficients p_ij are stored in the coefficients vector in the order they appear in the equation above.
 
-The solver uses a Vandermonde matrix V as solving strategy and tries to solve V*p=Z, where Z are the valid values of the input data object. The overdetermined system of linear equations is finally solved using a QR factorization of V. If this module is compiled with LAPACK, its solvers are used, else the solve-command of OpenCV (slower) is called.
+The solver uses a Vandermonde matrix V as solving strategy and tries to solve V*p=Z, where Z are the valid values of the input data object. The overdetermined system of linear equations is finally solved using a QR factorization of V. The solve-command of OpenCV is used for this. 
 
 The definition of the polynomial function is slightly different than the one used in the similar fitting function &apos;fitPolynom2D&apos;.</source>
         <translation type="unfinished"></translation>

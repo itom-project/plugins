@@ -1,0 +1,9 @@
+<RCC>
+    <qresource prefix="/dialogue">
+        <file>reset.svg</file>
+    </qresource>
+    <qresource prefix="/widget">
+        <file>run.svg</file>
+        <file>run_multi.svg</file>
+    </qresource>
+</RCC>

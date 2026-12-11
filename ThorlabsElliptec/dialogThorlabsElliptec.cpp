@@ -197,16 +197,16 @@ ito::RetVal DialogThorlabsElliptec::observeInvocation(ItomSharedSemaphore* waitC
     ito::RetVal retval;
     bool timeout = false;
     int aliveCounter = 20; // check alive every 10 seconds
-    bool alive;
+    bool alive = false;
 
     while (!timeout && waitCond->waitAndProcessEvents(500) == false)
     {
         aliveCounter--;
 
-        // alive is interally reset once it is requested. Therefore the or operator...
-        alive |= (m_pluginPointer->isAlive() > 0); 
-        
-        if (aliveCounter <= 0 && alive == false) 
+        // alive is internally reset once it is requested. Therefore the or operator...
+        alive |= (m_pluginPointer->isAlive() > 0);
+
+        if (aliveCounter <= 0 && alive == false)
         {
             retval += ito::RetVal(
                 ito::retError,

@@ -20,15 +20,31 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR} ${ITOM_SDK_DIR}/cmake)
 
 find_package(ITOM_SDK COMPONENTS dataobject itomCommonLib itomCommonQtLib REQUIRED)
-find_package(Xerces QUIET)
-find_package(XSD)
 
 include(ItomBuildMacros)
 itom_init_cmake_policy(3.12)
 itom_init_plugin_library(${target_name}) #Start the project, init compiler settings and set default configurations for plugins
 itom_find_package_qt(ON Core Widgets Xml LinguistTools)
 
+# Xerces-C++ and CodeSynthesis XSD: built from source (option X3PIO_BUILD_XSD_XERCES) or installed
+include(${CMAKE_CURRENT_SOURCE_DIR}/dependencies/x3pio_dependencies.cmake)
+find_package(Xerces QUIET)
+find_package(XSD)
+
 if(XERCESC_FOUND AND XSD_FOUND)
+
+    # x3plib uses std::auto_ptr and std::ios_base::io_state, which were removed in C++17.
+    # MSVC: restore them (see https://stackoverflow.com/questions/48882439/how-to-restore-auto-ptr-in-visual-studio-c17).
+    # This must be defined before x3plib is added.
+    add_definitions(-D_HAS_AUTO_PTR_ETC=1 -D_HAS_OLD_IOSTREAMS_MEMBERS=1)
+
+    # Xerces-C++ library to link (also used by x3plib): the Debug build of Xerces-C++,
+    # if available, for the Debug configuration
+    if(XERCESC_LIBRARY_DEBUG AND NOT XERCESC_LIBRARY_DEBUG STREQUAL XERCESC_LIBRARY)
+        set(X3PIO_XERCESC_LIBRARIES optimized ${XERCESC_LIBRARY} debug ${XERCESC_LIBRARY_DEBUG})
+    else()
+        set(X3PIO_XERCESC_LIBRARIES ${XERCESC_LIBRARY})
+    endif()
 
     add_subdirectory(x3plib/src)
 
@@ -67,9 +83,6 @@ if(XERCESC_FOUND AND XSD_FOUND)
         )
 
     add_definitions(-DISO5436_2_LIBRARY)
-
-    # see https://stackoverflow.com/questions/48882439/how-to-restore-auto-ptr-in-visual-studio-c17
-    add_definitions(-D_HAS_AUTO_PTR_ETC=1)
 
     if(DEFINED MSVC_VERSION)
         # Library postfix/ prefix for different vs version
@@ -153,7 +166,7 @@ if(XERCESC_FOUND AND XSD_FOUND)
     # Qt: enable all automoc, autouic and autorcc.
     set_target_properties(${target_name} PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
-    target_link_libraries(${target_name} ${ITOM_SDK_LIBRARIES} ${XERCESC_LIBRARY} ${zlibname} iso5436-2-xml${iso54362LIBSUFFIX} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES})
+    target_link_libraries(${target_name} ${ITOM_SDK_LIBRARIES} ${X3PIO_XERCESC_LIBRARIES} ${zlibname} iso5436-2-xml${iso54362LIBSUFFIX} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES})
 
 
 
@@ -182,7 +195,11 @@ if(XERCESC_FOUND AND XSD_FOUND)
         #LIST(APPEND COPY_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/x3plib/src/ISO5436_2_XML/$<CONFIGURATION>/${iso54362xmlNAME}${CMAKE_DEBUG_POSTFIX}.dll")
         LIST(APPEND COPY_DESTINATIONS "${ITOM_APP_DIR}/lib")
 
-        LIST(APPEND COPY_SOURCES "${XERCESC_BINARY}")
+        if(XERCESC_BINARY_DEBUG)
+            LIST(APPEND COPY_SOURCES "$<IF:$<CONFIG:Debug>,${XERCESC_BINARY_DEBUG},${XERCESC_BINARY}>")
+        else()
+            LIST(APPEND COPY_SOURCES "${XERCESC_BINARY}")
+        endif()
         LIST(APPEND COPY_DESTINATIONS "${ITOM_APP_DIR}/lib")
 
     endif(WIN32)

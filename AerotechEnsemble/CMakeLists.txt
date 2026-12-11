@@ -82,11 +82,7 @@ add_library(${target_name} SHARED ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_U
 # Qt: enable all automoc, autouic and autorcc.
 set_target_properties(${target_name} PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
-target_link_libraries(${target_name} ${ITOM_SDK_LIBRARIES} ${LIB_NAME} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES})
-
-if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-    set_target_properties(${target_name} PROPERTIES COMPILE_FLAGS "/Zc:wchar_t-")
-endif()
+target_link_libraries(${target_name} ${ITOM_SDK_LIBRARIES} ${LIB_NAME} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES} ${QT_LIBRARIES})
 
 #translation
 set(FILES_TO_TRANSLATE ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_UI})

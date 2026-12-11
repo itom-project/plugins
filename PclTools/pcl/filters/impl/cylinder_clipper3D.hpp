@@ -266,7 +266,7 @@ pcl::CylinderClipper3D<PointT>::clipPointCloud3D (const pcl::PointCloud<PointT>&
   if (indices.empty ())
   {
     clipped.reserve (cloud_in.size ());
-    for (register unsigned pIdx = 0; pIdx < cloud_in.size (); ++pIdx)
+    for (unsigned pIdx = 0; pIdx < cloud_in.size (); ++pIdx)
       if (clipPoint3D (cloud_in[pIdx]))
         clipped.push_back (pIdx);
   }

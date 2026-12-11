@@ -40,7 +40,7 @@
 //#include <qdebug.h>
 //#include <qmessagebox.h>
 
-#ifndef linux
+#ifdef _WIN32
     #include <Windows.h>
 #endif
 

@@ -319,7 +319,7 @@ void DialogSMC100::createUiListEntry(const int i)
 
     QPushButton *resetButton = new QPushButton(frame);
     resetButton->setToolTip(tr("revert the changed configurations of this axis."));
-    resetButton->setIcon(QIcon(":/dialogue/reset.png"));
+    resetButton->setIcon(QIcon(":/dialogue/reset.svg"));
     resetButton->setIconSize(QSize(20, 20));
     resetButton->setMaximumHeight(22);
     resetButton->setMaximumWidth(22);

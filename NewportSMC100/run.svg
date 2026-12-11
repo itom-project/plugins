@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <g id="runner" fill="#000000" stroke="#000000">
+    <circle cx="192" cy="24" r="23.5"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="78.4,74.4 113.6,48 160,55.2 175.2,69.6 191.2,113.6 239.2,119.2" stroke-width="24"/>
+      <polyline points="158.4,65.6 124.8,124.8 131.2,137.6" stroke-width="42"/>
+      <polyline points="126.4,136.8 172,173.6 141.6,242.4" stroke-width="27"/>
+      <polyline points="87.2,180.8 25.6,180.8" stroke-width="28"/>
+    </g>
+    <polyline points="98.4,156.8 87.2,180.8 72,180.8" fill="none" stroke-width="28" stroke-linejoin="round"/>
+  </g>
+</svg>

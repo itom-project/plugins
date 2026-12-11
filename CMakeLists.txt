@@ -58,20 +58,16 @@ if(NOT BUILD_TARGET64)
 endif(NOT BUILD_TARGET64)
 
 # AerotechEnsemble
-if(BUILD_QTVERSION STREQUAL "Qt5")
-    itom_plugin_option(PLUGIN_aerotechEnsemble)
-    if(PLUGIN_aerotechEnsemble)
-        add_subdirectory(AerotechEnsemble)
-    endif(PLUGIN_aerotechEnsemble)
-endif(BUILD_QTVERSION STREQUAL "Qt5")
+itom_plugin_option(PLUGIN_aerotechEnsemble)
+if(PLUGIN_aerotechEnsemble)
+    add_subdirectory(AerotechEnsemble)
+endif(PLUGIN_aerotechEnsemble)
 
 # AndorSDK3
-if(BUILD_QTVERSION STREQUAL "Qt5")
-    itom_plugin_option(PLUGIN_andorSDK3)
-    if(PLUGIN_andorSDK3)
-        add_subdirectory(AndorSDK3)
-    endif(PLUGIN_andorSDK3)
-endif(BUILD_QTVERSION STREQUAL "Qt5")
+itom_plugin_option(PLUGIN_andorSDK3)
+if(PLUGIN_andorSDK3)
+    add_subdirectory(AndorSDK3)
+endif(PLUGIN_andorSDK3)
 
 # AvantesAvaSpec
 itom_plugin_option(PLUGIN_AvantesAvaSpec)
@@ -354,6 +350,12 @@ itom_plugin_option(PLUGIN_OphirPowermeter)
 if(PLUGIN_OphirPowermeter)
     add_subdirectory(OphirPowermeter)
 endif(PLUGIN_OphirPowermeter)
+
+# OpticalInspection
+itom_plugin_option(PLUGIN_OpticalInspection)
+if(PLUGIN_OpticalInspection)
+    add_subdirectory(OpticalInspection)
+endif(PLUGIN_OpticalInspection)
 
 # PclTools
 if(BUILD_WITH_PCL)

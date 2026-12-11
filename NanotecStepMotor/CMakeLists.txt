@@ -65,6 +65,7 @@ configure_file( ${CMAKE_CURRENT_SOURCE_DIR}/pluginVersion.h.in ${CMAKE_CURRENT_B
 
 set(PLUGIN_RCC
     #add absolute paths to any *.qrc resource files here
+    ${CMAKE_CURRENT_SOURCE_DIR}/resource.qrc
 )
 
 #Add version information to the plugIn-dll under MSVC
