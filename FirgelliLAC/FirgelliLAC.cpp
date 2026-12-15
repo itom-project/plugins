@@ -40,8 +40,10 @@
 
 #include <qdebug.h>
 
+#ifdef _WIN32
 #define NOMINMAX
 #include "mpusbapi.h"
+#endif
 
 typedef enum
 {
@@ -144,6 +146,10 @@ and cannot be changed (due to the driver of the controller board).");
 ito::RetVal FirgelliLACInterface::loadDLL()
 {
     ito::RetVal retValue(ito::retOk);
+#ifndef _WIN32
+    // macOS / Linux: the device is accessed with libusb, there is no DLL
+    return retValue;
+#else
     if (mLib.isLoaded())
     {
         return ito::retOk;
@@ -181,6 +187,7 @@ ito::RetVal FirgelliLACInterface::loadDLL()
     }
 
     return retValue;
+#endif
 }
 
 //----------------------------------------------------------------------------------------------------------------------------------
@@ -193,7 +200,9 @@ ito::RetVal FirgelliLACInterface::unloadDLL()
             return ito::RetVal(ito::retWarning, 2, tr("DLL could not be unloaded").toLatin1().data());
         }
 
+#ifdef _WIN32
         MPUSBGetDLLVersion = 0;
+#endif
     }
 
     return ito::retOk;
@@ -223,10 +232,14 @@ ito::RetVal FirgelliLAC::LACWrite(const BYTE command, const int value, const boo
     bufData[0] = command;
     bufData[1] = value & 0xff; //(BYTE)value;
     bufData[2] = (value >> 8) & 0xff; //(BYTE)(value >> 8);
+#ifdef _WIN32
     DWORD bufLen = sizeof(bufData);
     DWORD bufProcessed;
 
     if (!MPUSBWrite(LACOutpipe, bufData, bufLen, &bufProcessed, 1000))
+#else
+    if (usbTransfer(m_usbEndpointOut, bufData, sizeof(bufData)).containsError())
+#endif
     {
         retValue += ito::RetVal(ito::retError, 0, tr("Error while writing").toLatin1().data());
     }
@@ -256,10 +269,14 @@ ito::RetVal FirgelliLAC::LACRead(BYTE &retCommand, int &retAnswer)
 {
     ito::RetVal retValue = ito::retOk;
     BYTE bufData[3];
+#ifdef _WIN32
     DWORD bufLen = sizeof(bufData);
     DWORD bufProcessed;
 
     if (!MPUSBRead(LACInpipe, bufData, bufLen, &bufProcessed, 1000))
+#else
+    if (usbTransfer(m_usbEndpointIn, bufData, sizeof(bufData)).containsError())
+#endif
     {
         retValue += ito::RetVal(ito::retError, 0, tr("Error while reading").toLatin1().data());
     }
@@ -288,8 +305,16 @@ ito::RetVal FirgelliLAC::LACCheckError(ito::RetVal retval)
 FirgelliLAC::FirgelliLAC() :
     AddInActuator(),
     m_pSer(NULL),
+#ifdef _WIN32
     LACOutpipe(NULL),
     LACInpipe(NULL),
+#else
+    m_usbContext(NULL),
+    m_usbHandle(NULL),
+    m_usbEndpointOut(0x01),
+    m_usbEndpointIn(0x81),
+    m_usbTransferType(LIBUSB_TRANSFER_TYPE_BULK),
+#endif
     m_pos(0.0),
     m_targetSteps(0),
     m_async(0)
@@ -338,11 +363,12 @@ ito::RetVal FirgelliLAC::init(QVector<ito::ParamBase> *paramsMand, QVector<ito::
     ItomSharedSemaphoreLocker locker(waitCond);
     ito::RetVal retval = ito::retOk;
     bool deviceOpen = false;
-    PCHAR pipename = const_cast<char*>("\\MCHP_EP1");
-    PCHAR VidPid = const_cast<char*>("vid_04d8&pid_fc5f");
-
     double spoolMax = paramsMand->value(0).getVal<double>(); // 0: mand parameter "spoolMax"
     int deviceNum = paramsOpt->value(0).getVal<int>(); //  0: opt parameter "deviceNum"
+
+#ifdef _WIN32
+    PCHAR pipename = const_cast<char*>("\\MCHP_EP1");
+    PCHAR VidPid = const_cast<char*>("vid_04d8&pid_fc5f");
 
     int dllVersionInt = MPUSBGetDLLVersion();
     QString dllVersion = QString("v%1.%2.%3.%4").arg((dllVersionInt >> 24) & 255).arg((dllVersionInt >> 16) & 255).arg((dllVersionInt >> 8) & 255).arg(dllVersionInt & 255);
@@ -390,6 +416,20 @@ ito::RetVal FirgelliLAC::init(QVector<ito::ParamBase> *paramsMand, QVector<ito::
             }
         }
     }
+#else
+    // macOS / Linux: libusb (vid 0x04d8, pid 0xfc5f, endpoint 1)
+    const libusb_version *usbVersion = libusb_get_version();
+    QString dllVersion = QString("libusb v%1.%2.%3").arg(usbVersion->major).arg(usbVersion->minor).arg(usbVersion->micro);
+    retval += m_params["dllVersion"].setVal<char*>(dllVersion.toLatin1().data());
+
+    retval += usbOpen(deviceNum);
+
+    if (!retval.containsError())
+    {
+        retval += m_params["deviceNum"].setVal<int>(deviceNum);
+        deviceOpen = true;
+    }
+#endif
 
     if (deviceOpen)
     {
@@ -433,6 +473,7 @@ ito::RetVal FirgelliLAC::close(ItomSharedSemaphore *waitCond)
     ItomSharedSemaphoreLocker locker(waitCond);
     ito::RetVal retval = ito::retOk;
 
+#ifdef _WIN32
     if ((LACOutpipe != INVALID_HANDLE_VALUE) && (!MPUSBClose(LACOutpipe)))
     {
         retval += ito::RetVal(ito::retError, 0, tr("Error closing device").toLatin1().data());
@@ -442,6 +483,9 @@ ito::RetVal FirgelliLAC::close(ItomSharedSemaphore *waitCond)
     {
         retval += ito::RetVal(ito::retError, 0, tr("Error closing device").toLatin1().data());
     }
+#else
+    usbClose();
+#endif
 
     if (waitCond)
     {
@@ -1029,3 +1073,163 @@ void FirgelliLAC::dockWidgetVisibilityChanged(bool visible)
         }
     }
 }
+
+#ifndef _WIN32
+//----------------------------------------------------------------------------------------------------------------------------------
+//! opens the LAC board with libusb (macOS / Linux)
+/*!
+    The LAC board is a Microchip USB device (vid 0x04d8, pid 0xfc5f) with the endpoints
+    OUT 1 and IN 1 of interface 0 in configuration 1, which are used by the MPUSBAPI on Windows.
+
+    \param [in,out] deviceNum index of the device among the connected LAC boards (0: first board),
+                    -1: the first board that can be opened; returns the index of the opened board
+*/
+ito::RetVal FirgelliLAC::usbOpen(int &deviceNum)
+{
+    const uint16_t vendorId = 0x04d8;
+    const uint16_t productId = 0xfc5f;
+
+    if (libusb_init(&m_usbContext) != LIBUSB_SUCCESS)
+    {
+        m_usbContext = NULL;
+        return ito::RetVal(ito::retError, 0, tr("libusb could not be initialized").toLatin1().data());
+    }
+
+    libusb_device **list = NULL;
+    const ssize_t numDevices = libusb_get_device_list(m_usbContext, &list);
+    int numLAC = 0;
+    int openError = LIBUSB_SUCCESS;
+
+    for (ssize_t i = 0; i < numDevices && m_usbHandle == NULL; ++i)
+    {
+        struct libusb_device_descriptor desc;
+        if (libusb_get_device_descriptor(list[i], &desc) != LIBUSB_SUCCESS ||
+            desc.idVendor != vendorId || desc.idProduct != productId)
+        {
+            continue;
+        }
+
+        const int index = numLAC++;
+        if (deviceNum == -1 || deviceNum == index)
+        {
+            openError = libusb_open(list[i], &m_usbHandle);
+            if (openError == LIBUSB_SUCCESS)
+            {
+                deviceNum = index;
+            }
+            else
+            {
+                m_usbHandle = NULL;
+            }
+        }
+    }
+
+    if (list)
+    {
+        libusb_free_device_list(list, 1);
+    }
+
+    if (numLAC == 0)
+    {
+        usbClose();
+        return ito::RetVal(ito::retError, 0, tr("No device connected").toLatin1().data());
+    }
+    else if (m_usbHandle == NULL)
+    {
+        usbClose();
+        return ito::RetVal::format(ito::retError, 0, tr("No device found (%s)").toLatin1().data(),
+            openError != LIBUSB_SUCCESS ? libusb_strerror((libusb_error)openError) : "invalid deviceNum");
+    }
+
+    // Linux: detach a kernel driver from the interface (not supported / not needed on macOS)
+    libusb_set_auto_detach_kernel_driver(m_usbHandle, 1);
+
+    int configuration = 0;
+    if (libusb_get_configuration(m_usbHandle, &configuration) == LIBUSB_SUCCESS && configuration != 1)
+    {
+        libusb_set_configuration(m_usbHandle, 1);
+    }
+
+    const int claimError = libusb_claim_interface(m_usbHandle, 0);
+    if (claimError != LIBUSB_SUCCESS)
+    {
+        usbClose();
+        return ito::RetVal::format(ito::retError, 0, tr("The device could not be claimed (%s)").toLatin1().data(),
+            libusb_strerror((libusb_error)claimError));
+    }
+
+    // addresses and transfer type (bulk or interrupt) of the endpoints 1 of interface 0
+    struct libusb_config_descriptor *config = NULL;
+    if (libusb_get_active_config_descriptor(libusb_get_device(m_usbHandle), &config) == LIBUSB_SUCCESS)
+    {
+        if (config->bNumInterfaces > 0 && config->interface[0].num_altsetting > 0)
+        {
+            const struct libusb_interface_descriptor &intf = config->interface[0].altsetting[0];
+            for (int e = 0; e < intf.bNumEndpoints; ++e)
+            {
+                const struct libusb_endpoint_descriptor &ep = intf.endpoint[e];
+                if ((ep.bEndpointAddress & LIBUSB_ENDPOINT_ADDRESS_MASK) != 1)
+                {
+                    continue;
+                }
+                if (ep.bEndpointAddress & LIBUSB_ENDPOINT_IN)
+                {
+                    m_usbEndpointIn = ep.bEndpointAddress;
+                }
+                else
+                {
+                    m_usbEndpointOut = ep.bEndpointAddress;
+                }
+                m_usbTransferType = ep.bmAttributes & LIBUSB_TRANSFER_TYPE_MASK;
+            }
+        }
+        libusb_free_config_descriptor(config);
+    }
+
+    return ito::retOk;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+//! writes (OUT endpoint) or reads (IN endpoint) exactly length bytes with a timeout of 1000 ms (as MPUSBWrite / MPUSBRead)
+ito::RetVal FirgelliLAC::usbTransfer(unsigned char endpoint, BYTE *data, int length)
+{
+    if (m_usbHandle == NULL)
+    {
+        return ito::RetVal(ito::retError, 0, tr("The device is not open").toLatin1().data());
+    }
+
+    int transferred = 0;
+    const int result = (m_usbTransferType == LIBUSB_TRANSFER_TYPE_INTERRUPT)
+        ? libusb_interrupt_transfer(m_usbHandle, endpoint, data, length, &transferred, 1000)
+        : libusb_bulk_transfer(m_usbHandle, endpoint, data, length, &transferred, 1000);
+
+    if (result != LIBUSB_SUCCESS)
+    {
+        return ito::RetVal::format(ito::retError, 0, "%s", libusb_strerror((libusb_error)result));
+    }
+    else if (transferred != length)
+    {
+        return ito::RetVal(ito::retError, 0, tr("Incomplete USB transfer").toLatin1().data());
+    }
+
+    return ito::retOk;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+//! releases the interface and closes the device and libusb
+void FirgelliLAC::usbClose()
+{
+    if (m_usbHandle)
+    {
+        libusb_release_interface(m_usbHandle, 0);
+        libusb_close(m_usbHandle);
+        m_usbHandle = NULL;
+    }
+
+    if (m_usbContext)
+    {
+        libusb_exit(m_usbContext);
+        m_usbContext = NULL;
+    }
+}
+#endif // !_WIN32

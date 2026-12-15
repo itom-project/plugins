@@ -25,10 +25,19 @@ itom_init_cmake_policy(3.12)
 itom_init_plugin_library(${target_name}) #Start the project, init compiler settings and set default configurations for plugins
 itom_find_package_qt(ON Widgets Xml LinguistTools)
 
+# Windows: Microchip MPUSBAPI (mpusbapi.dll), macOS / Linux: libusb
+if(NOT WIN32)
+    find_package(LibUSB)
+    if(NOT LibUSB_FOUND)
+        message(SEND_ERROR "libusb could not be found. ${target_name} will not be build.")
+    endif()
+endif()
+
 include_directories(
     ${CMAKE_CURRENT_BINARY_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/Mpusbapi
+    ${LibUSB_INCLUDE_DIRS}
     ${ITOM_SDK_INCLUDE_DIRS}
 )
 
@@ -68,7 +77,7 @@ add_library(${target_name} SHARED ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_U
 # Qt: enable all automoc, autouic and autorcc.
 set_target_properties(${target_name} PROPERTIES AUTOMOC ON AUTORCC ON AUTOUIC ON)
 
-target_link_libraries(${target_name} ${OpenCV_LIBS} ${ITOM_SDK_LIBRARIES} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES})
+target_link_libraries(${target_name} ${OpenCV_LIBS} ${ITOM_SDK_LIBRARIES} ${QT5_LIBRARIES} ${VISUALLEAKDETECTOR_LIBRARIES} ${LibUSB_LIBRARIES})
 
 #translation
 set(FILES_TO_TRANSLATE ${PLUGIN_SOURCES} ${PLUGIN_HEADERS} ${PLUGIN_UI})
