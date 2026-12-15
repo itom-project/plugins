@@ -8,6 +8,13 @@
 #ifdef WIN32
 #include <Winsock2.h>
 #include <stdlib.h>
+#elif defined(__APPLE__)
+#include <arpa/inet.h>
+/* macOS has no byteswap.h */
+#include <libkern/OSByteOrder.h>
+#define bswap_16(x) OSSwapInt16(x)
+#define bswap_32(x) OSSwapInt32(x)
+#define bswap_64(x) OSSwapInt64(x)
 #else
 #include <arpa/inet.h>
 #include <byteswap.h>
