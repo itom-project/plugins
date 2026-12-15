@@ -37,6 +37,7 @@
 #include <qplugin.h>
 #include <qstring.h>
 #include <qstringlist.h>
+#include <qthread.h>
 #include <qwaitcondition.h>
 
 //----------------------------------------------------------------------------------------------------------------------------------
@@ -1594,7 +1595,7 @@ ito::RetVal QuantumComposer::ReadString(QByteArray& result, int& len, int timeou
     {
         len = 0;
         timer.start();
-        _sleep(m_delayAfterSendCommandMS);
+        QThread::msleep(m_delayAfterSendCommandMS);
 
         while (!done && !retValue.containsError())
         {
