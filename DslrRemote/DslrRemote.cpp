@@ -296,6 +296,7 @@ ito::RetVal DslrRemote::init(QVector<ito::ParamBase> * /*paramsMand*/, QVector<i
     {
         fprintf(stderr, "No camera auto detected.\n");
         gp_camera_free(m_camera);
+        m_camera = NULL; // close() must not use the freed camera (gp_camera_exit)
         retVal += ito::RetVal(ito::retWarning, 0, tr("No camera auto detected\n").toLatin1().data());
     }
 
