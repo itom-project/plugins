@@ -53,7 +53,7 @@
 #include <ctime>
 #include <limits>
 
-#if linux
+#if defined(linux) || defined(__APPLE__)
     #include "assert.h"
     #include "math.h"
 #else
@@ -78,7 +78,7 @@ using namespace OpenGPS::Schemas::ISO5436_2;
   @note There is only a windows implementation yet. In other cases
   return a dummy. That is enough for testing purposes.
 */
-#ifndef linux
+#if !(defined(linux) || defined(__APPLE__))
 OpenGPS::String TimeStamp(void)
 {
   time_t ltime;
@@ -767,10 +767,11 @@ ito::RetVal loadDataMatrix(OpenGPS::ISO5436_2 &iso5436_2, OGPS_DataPointType &po
                         rowPtr = plane->ptr<ito::int16>(y);
                         for (int x = 0; x < xSize; x++)
                         {
+                            // the first MoveNext() moves to the first point (the iterator starts before it)
+                            iterator->MoveNext();
                             iterator->GetCurrent(vector);
                             vector.GetZ()->Get(&tempVal);
                             rowPtr[x] = (ito::int16)(tempVal * zscale + zoffset);
-                            iterator->MoveNext();
                         }
                     }
                 }
@@ -789,10 +790,11 @@ ito::RetVal loadDataMatrix(OpenGPS::ISO5436_2 &iso5436_2, OGPS_DataPointType &po
                         rowPtr = plane->ptr<ito::int32>(y);
                         for (int x = 0; x < xSize; x++)
                         {
+                            // the first MoveNext() moves to the first point (the iterator starts before it)
+                            iterator->MoveNext();
                             iterator->GetCurrent(vector);
                             vector.GetZ()->Get(&tempVal);
                             rowPtr[x] = (ito::int32)(tempVal * zscale + zoffset);
-                            iterator->MoveNext();
                         }
                     }
                 }
@@ -811,6 +813,8 @@ ito::RetVal loadDataMatrix(OpenGPS::ISO5436_2 &iso5436_2, OGPS_DataPointType &po
                         rowPtr = plane->ptr<ito::float32>(y);
                         for (int x = 0; x < xSize; x++)
                         {
+                            // the first MoveNext() moves to the first point (the iterator starts before it)
+                            iterator->MoveNext();
                             iterator->GetCurrent(vector);
                             dp = vector.GetZ();
 
@@ -824,7 +828,6 @@ ito::RetVal loadDataMatrix(OpenGPS::ISO5436_2 &iso5436_2, OGPS_DataPointType &po
                                 rowPtr[x] =  std::numeric_limits<ito::float32>::quiet_NaN();
                             }
 
-                            iterator->MoveNext();
                         }
                     }
                 }
@@ -843,6 +846,8 @@ ito::RetVal loadDataMatrix(OpenGPS::ISO5436_2 &iso5436_2, OGPS_DataPointType &po
                         rowPtr = plane->ptr<ito::float64>(y);
                         for (int x = 0; x < xSize; x++)
                         {
+                            // the first MoveNext() moves to the first point (the iterator starts before it)
+                            iterator->MoveNext();
                             iterator->GetCurrent(vector);
                             dp = vector.GetZ();
 
@@ -855,7 +860,6 @@ ito::RetVal loadDataMatrix(OpenGPS::ISO5436_2 &iso5436_2, OGPS_DataPointType &po
                             {
                                 rowPtr[x] =  std::numeric_limits<ito::float64>::quiet_NaN();
                             }
-                            iterator->MoveNext();
                         }
                     }
                 }

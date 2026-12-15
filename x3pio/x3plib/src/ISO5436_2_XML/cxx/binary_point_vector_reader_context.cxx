@@ -103,7 +103,7 @@ OGPS_Boolean BinaryPointVectorReaderContext::IsGood() const
 {
    _ASSERT(m_Stream);
 
-   const std::ios_base::io_state state = m_Stream->rdstate();
+   const std::ios_base::iostate state = m_Stream->rdstate();
    return (state == std::ios_base::goodbit || state == std::ios_base::eofbit);
 }
 

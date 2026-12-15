@@ -37,6 +37,10 @@ if(XERCESC_FOUND AND XSD_FOUND)
     # MSVC: restore them (see https://stackoverflow.com/questions/48882439/how-to-restore-auto-ptr-in-visual-studio-c17).
     # This must be defined before x3plib is added.
     add_definitions(-D_HAS_AUTO_PTR_ETC=1 -D_HAS_OLD_IOSTREAMS_MEMBERS=1)
+    # libc++ (Apple Clang on macOS): restore std::auto_ptr
+    if(APPLE)
+        add_definitions(-D_LIBCPP_ENABLE_CXX17_REMOVED_AUTO_PTR)
+    endif()
 
     # Xerces-C++ library to link (also used by x3plib): the Debug build of Xerces-C++,
     # if available, for the Debug configuration
@@ -44,6 +48,11 @@ if(XERCESC_FOUND AND XSD_FOUND)
         set(X3PIO_XERCESC_LIBRARIES optimized ${XERCESC_LIBRARY} debug ${XERCESC_LIBRARY_DEBUG})
     else()
         set(X3PIO_XERCESC_LIBRARIES ${XERCESC_LIBRARY})
+    endif()
+    # macOS: the static Xerces-C++ library uses the Unicode converter of macOS
+    # (MacOSUnicodeConverter), which needs CoreFoundation and CoreServices
+    if(APPLE)
+        list(APPEND X3PIO_XERCESC_LIBRARIES "-framework CoreFoundation" "-framework CoreServices")
     endif()
 
     add_subdirectory(x3plib/src)
@@ -206,6 +215,12 @@ if(XERCESC_FOUND AND XSD_FOUND)
 
     LIST(APPEND COPY_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/x3plib/src/ISO5436_2_XML/iso5436_2.xsd")
     LIST(APPEND COPY_DESTINATIONS "${ITOM_APP_DIR}/lib")
+    if(APPLE)
+        # x3pio searches the schema in the directory lib next to the application, which is
+        # Contents/MacOS in the app bundle (itomd.app in Debug, see itom_add_pluginlibrary_to_copy_list)
+        LIST(APPEND COPY_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/x3plib/src/ISO5436_2_XML/iso5436_2.xsd")
+        LIST(APPEND COPY_DESTINATIONS "${ITOM_APP_DIR}/itom$<$<CONFIG:Debug>:${CMAKE_DEBUG_POSTFIX}>.app/Contents/MacOS/lib")
+    endif()
 
     itom_configure_plugin_documentation(${target_name} x3pio)
 

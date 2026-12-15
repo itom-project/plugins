@@ -36,13 +36,13 @@ Exception::Exception(const OGPS_ExceptionId id,
                      const OGPS_ExceptionChar *text,
                      const OGPS_ExceptionChar *details,
                      const OGPS_ExceptionChar *method)
-#if linux
+#if defined(linux) || defined(__APPLE__)
    : std::exception()
 #else
    : std::exception(text)
 #endif
 {
-#if linux
+#if defined(linux) || defined(__APPLE__)
    std::cerr << text << std::endl;
 #endif
 

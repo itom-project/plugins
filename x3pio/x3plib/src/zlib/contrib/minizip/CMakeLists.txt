@@ -118,6 +118,12 @@ endif()
 
 add_library(zlibwapi ${LIBRARY_TYPE} ${libSrcs})
 
+# macOS: the zlib sources are only part of zlibwapi on Windows, use the zlib of macOS
+if(APPLE)
+  find_package(ZLIB REQUIRED)
+  target_link_libraries(zlibwapi ZLIB::ZLIB)
+endif()
+
 if(DEFINED MSVC_VERSION)
   set_target_properties(zlibwapi PROPERTIES COMPILE_FLAGS "/Zc:wchar_t")
 endif()

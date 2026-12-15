@@ -39,7 +39,7 @@
 #  include <opengps/cxx/opengps.hxx>
 #endif
 
-#if linux
+#if defined(linux) || defined(__APPLE__)
     #define GCC_VERSION (__GNUC__ * 10000 \
         + __GNUC_MINOR__ * 100 + __GNUC_PATCHLEVEL__)
     #if GCC_VERSION >= 022600
