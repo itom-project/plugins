@@ -2175,8 +2175,16 @@ ito::RetVal Spider8::writeDigital(const int channel, ito::DataObject *externalDa
             return ito::RetVal(ito::retError, 0, tr("Invalid data type for do. Only int and uint are supported").toLatin1().data());
         if (channel % 10 != 8)
             return ito::RetVal(ito::retError, 0, tr("only channel 8, 18, ... can be used as digital output").toLatin1().data());
-        char outbuf[15];
-        sprintf(outbuf, "DPI%d,%d", channel, externalDataObject->at(0));
+        if (externalDataObject->getDims() < 2 || externalDataObject->getTotal() < 1)
+            return ito::RetVal(ito::retError, 0, tr("The data object for the digital output must not be empty").toLatin1().data());
+
+        // first value of the data object (the first plane respects a region of interest)
+        const cv::Mat* plane = externalDataObject->getCvPlaneMat(0);
+        const int value = (dtype == ito::tInt16) ? (int)plane->at<ito::int16>(0, 0)
+                                                 : (int)plane->at<ito::uint16>(0, 0);
+        char outbuf[32];
+        snprintf(outbuf, sizeof(outbuf), "DPI%d,%d", channel, value);
+        // TODO: outbuf is not sent to the device yet, writing digital outputs is not implemented
     }
 
     return retval;
