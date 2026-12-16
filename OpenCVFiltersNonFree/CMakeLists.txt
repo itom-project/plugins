@@ -20,11 +20,16 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR} ${ITOM_SDK_DIR}/cmake)
 
 find_package(ITOM_SDK COMPONENTS dataobject itomCommonLib itomCommonQtLib REQUIRED)
-find_package(OpenCV 4.5.3 COMPONENTS core features2d REQUIRED)
-
-# Verify OpenCV version is 3.0 or higher
-if(OpenCV_VERSION VERSION_LESS "3.0")
-	message(FATAL_ERROR "OpenCV version ${OpenCV_VERSION} found, but version 3.0 or higher is required (supports 3.x, 4.x, and 5.0+)")
+# SIFT is part of the main modules since OpenCV 4.4: features2d, OpenCV >= 5: features.
+# (find_package(OpenCV 4.5.3) would not accept OpenCV 5, therefore the version is checked here.)
+find_package(OpenCV REQUIRED COMPONENTS core)
+if(OpenCV_VERSION VERSION_LESS "4.5.3")
+    message(FATAL_ERROR "OpenCV version ${OpenCV_VERSION} found, but version 4.5.3 or higher is required (SIFT)")
+endif()
+if(OpenCV_VERSION_MAJOR GREATER_EQUAL 5)
+    find_package(OpenCV REQUIRED COMPONENTS core features)
+else()
+    find_package(OpenCV REQUIRED COMPONENTS core features2d)
 endif()
 
 include(ItomBuildMacros)

@@ -34,7 +34,9 @@ itom_init_cmake_policy(3.12)
 itom_init_plugin_library(${target_name}) #Start the project, init compiler settings and set default configurations for plugins
 itom_find_package_qt(ON Widgets Xml LinguistTools)
 
-if(UNIX)
+# Only the Linux backend (hidraw) needs libudev. UNIX is also set on macOS, whose backend
+# (IOKit) has no additional requirements.
+if(UNIX AND NOT APPLE)
     #find_package(LibUSB QUIET)
     find_package(Libudev QUIET)
     #find_file(LIBUDEV libudev.h)
@@ -45,7 +47,7 @@ if(UNIX)
     endif()
 else()
     set(HIDAPI_REQUIREMENTS_FOUND TRUE) #no requirements
-endif(UNIX)
+endif()
 
 if(HIDAPI_REQUIREMENTS_FOUND)
 
@@ -76,6 +78,14 @@ if(HIDAPI_REQUIREMENTS_FOUND)
             ${CMAKE_CURRENT_SOURCE_DIR}/hidapi-0.7.0/windows/hid.c
         )
         set(HIDAPI_LIBRARIES Setupapi)
+    elseif(APPLE)
+        # APPLE before UNIX: UNIX is also set on macOS
+        set(PLUGIN_SOURCES
+            ${CMAKE_CURRENT_SOURCE_DIR}/itomHidApi.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/dockWidgetHidApi.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/hidapi-0.7.0/mac/hid.c
+        )
+        set(HIDAPI_LIBRARIES "-framework IOKit" "-framework CoreFoundation")
     elseif(UNIX)
         set(PLUGIN_SOURCES
             ${CMAKE_CURRENT_SOURCE_DIR}/itomHidApi.cpp
@@ -84,14 +94,7 @@ if(HIDAPI_REQUIREMENTS_FOUND)
             #${CMAKE_CURRENT_SOURCE_DIR}/hidapi-0.7.0/linux/hid-libusb.c
         )
         set(HIDAPI_LIBRARIES ${LIBUDEV_LINK_LIBRARIES}) # full paths, set by pkg_check_modules
-    elseif(APPLE)
-        set(PLUGIN_SOURCES
-            ${CMAKE_CURRENT_SOURCE_DIR}/itomHidApi.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/dockWidgetHidApi.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/hidapi-0.7.0/mac/hid.c
-        )
-        set(HIDAPI_LIBRARIES )
-    endif(WIN32)
+    endif()
 
     #Define Version in pluginVersion.h
     configure_file( ${CMAKE_CURRENT_SOURCE_DIR}/pluginVersion.h.in ${CMAKE_CURRENT_BINARY_DIR}/pluginVersion.h)

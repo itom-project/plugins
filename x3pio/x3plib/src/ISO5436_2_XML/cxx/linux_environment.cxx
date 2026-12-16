@@ -28,7 +28,7 @@
  *   http://www.opengps.eu/                                                *
  ***************************************************************************/
 
-#ifdef linux
+#if defined(linux) || defined(__APPLE__)
 #include <unistd.h>
 #include <stdlib.h>
 #include <time.h>
@@ -132,7 +132,7 @@ OGPS_Boolean LinuxEnvironment::m_InitRandom = TRUE;
 
 OGPS_Character LinuxEnvironment::GetDirectorySeparator() const
 {
-    #if linux
+    #if defined(linux) || defined(__APPLE__)
         return _T('/');
     #else
         return _T('\\');
@@ -387,37 +387,47 @@ OGPS_Boolean LinuxEnvironment::CreateDir(const OpenGPS::String& path) const
 
 OGPS_Boolean LinuxEnvironment::RemoveDir(const OpenGPS::String& path) const
 {
-    DIR *dir;
-    struct dirent *entry;
     assert(path.length() > 0);
 
     ResetLastErrorCode();
 
     OpenGPS::String tempPath(path.c_str());
-    dir = opendir(tempPath.ToChar());
+    const std::string dirPath(tempPath.ToChar());
+    DIR *dir = opendir(dirPath.c_str());
     if (dir == NULL)
-        return 0;
-//    while (entry == readdir(dir) != NULL)
+        return FALSE;
+
+    struct dirent *entry;
     while ((entry = readdir(dir)) != NULL)
     {
-        if ((strcmp(entry->d_name, ".") == 0) || (strcmp(entry->d_name, ".") == 0))
+        // skip the directory itself and its parent (before, '..' was not skipped: endless recursion)
+        if ((strcmp(entry->d_name, ".") == 0) || (strcmp(entry->d_name, "..") == 0))
             continue;
-        else if (entry->d_type == DT_DIR)
+
+        // the entries are relative to the removed directory, not to the working directory
+        const std::string entryPath = dirPath + "/" + entry->d_name;
+        bool isDir = (entry->d_type == DT_DIR);
+        if (entry->d_type == DT_UNKNOWN)
+        {
+            struct stat st;
+            isDir = (lstat(entryPath.c_str(), &st) == 0) && S_ISDIR(st.st_mode);
+        }
+
+        if (isDir)
         {
             OpenGPS::String subdir;
-            subdir.FromChar(entry->d_name);
+            subdir.FromChar(entryPath.c_str());
             RemoveDir(subdir);
         }
         else
         {
-            remove(entry->d_name);
+            remove(entryPath.c_str());
         }
     }
     closedir(dir);
 
-    remove(tempPath.ToChar());
-
-   return (errno != 0);
+    // TRUE on success, as Win32Environment::RemoveDir
+    return (rmdir(dirPath.c_str()) == 0);
 }
 
 OpenGPS::String LinuxEnvironment::GetTempDir() const

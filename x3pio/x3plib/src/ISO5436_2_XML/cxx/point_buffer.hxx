@@ -35,7 +35,7 @@
 #ifndef _OPENGPS_POINT_BUFFER_HXX
 #define _OPENGPS_POINT_BUFFER_HXX
 
-#if linux
+#if defined(linux) || defined(__APPLE__)
 #include <string>
 #endif
 

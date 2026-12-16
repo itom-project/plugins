@@ -34,8 +34,16 @@
 #include <qbytearray.h>
 #include <qlibrary.h>
 
-#define NOMINMAX
-#include <Windows.h>
+#ifdef _WIN32
+    // Windows: Microchip MPUSBAPI (mpusbapi.dll)
+    #define NOMINMAX
+    #include <Windows.h>
+#else
+    // macOS / Linux: libusb
+    #include <cstdint>
+    #include "libusb.h"
+    typedef uint8_t BYTE;
+#endif
 
 #if defined(_WIN64)
     typedef unsigned __int64 ulong_t;
@@ -95,8 +103,20 @@ class FirgelliLAC : public ito::AddInActuator
     private:
         ito::AddInDataIO *m_pSer;
 
+#ifdef _WIN32
         HANDLE LACOutpipe;
         HANDLE LACInpipe;
+#else
+        libusb_context *m_usbContext;
+        libusb_device_handle *m_usbHandle;
+        unsigned char m_usbEndpointOut; //!< address of the OUT endpoint 1 (0x01)
+        unsigned char m_usbEndpointIn;  //!< address of the IN endpoint 1 (0x81)
+        int m_usbTransferType;          //!< LIBUSB_TRANSFER_TYPE_BULK or LIBUSB_TRANSFER_TYPE_INTERRUPT
+
+        ito::RetVal usbOpen(int &deviceNum);
+        ito::RetVal usbTransfer(unsigned char endpoint, BYTE *data, int length);
+        void usbClose();
+#endif
         int m_async;
         double m_pos;  // actually position in mm
         int m_targetSteps;  // only for waitForDone

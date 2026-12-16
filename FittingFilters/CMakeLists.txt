@@ -26,20 +26,14 @@ find_package(OpenCV REQUIRED COMPONENTS core imgproc REQUIRED)
 if(OpenCV_VERSION VERSION_LESS "3.0")
 	message(FATAL_ERROR "OpenCV version ${OpenCV_VERSION} found, but version 3.0 or higher is required (supports 3.x, 4.x, and 5.0+)")
 endif()
-find_package(OpenMP QUIET)
 
 include(ItomBuildMacros)
 itom_init_cmake_policy(3.12)
 itom_init_plugin_library(${target_name}) #Start the project, init compiler settings and set default configurations for plugins
 itom_find_package_qt(ON Widgets Xml LinguistTools)
 
-if(OpenCV_FOUND AND OPENMP_FOUND)
-
-    if(OPENMP_FOUND)
-        set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${OpenMP_C_FLAGS}")
-        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
-        set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${OpenMP_EXE_LINKER_FLAGS}")
-    endif()
+# The fits are parallelized with cv::parallel_for_ (OpenCV), OpenMP is not used.
+if(OpenCV_FOUND)
 
     include_directories(
         ${CMAKE_CURRENT_BINARY_DIR}
@@ -93,6 +87,6 @@ if(OpenCV_FOUND AND OPENMP_FOUND)
     itom_add_plugin_qm_files_to_copy_list(${target_name} QM_FILES COPY_SOURCES COPY_DESTINATIONS)
     itom_post_build_copy_files(${target_name} COPY_SOURCES COPY_DESTINATIONS)
 
-else(OpenCV_FOUND AND OPENMP_FOUND)
-    message(FATAL_ERROR "${target_name}-Dependency OpenCV  and/or OpenMP could not be found. ${target_name} will not be build")
-endif(OpenCV_FOUND AND OPENMP_FOUND)
+else(OpenCV_FOUND)
+    message(FATAL_ERROR "${target_name}-Dependency OpenCV could not be found. ${target_name} will not be build")
+endif(OpenCV_FOUND)

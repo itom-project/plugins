@@ -35,6 +35,7 @@
 #include <qplugin.h>
 #include <qstring.h>
 #include <qstringlist.h>
+#include <qthread.h>
 #include <qwaitcondition.h>
 
 #include "dockWidgetFaulhaberMCS.h"
@@ -1927,7 +1928,7 @@ ito::RetVal FaulhaberMCS::setParam(
                         .toLatin1()
                         .data());
             }
-            _sleep(100);
+            QThread::msleep(100);
         }
         else if (key == "power")
         {

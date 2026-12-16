@@ -44,7 +44,7 @@
 # include <opengps/cxx/opengps.hxx>
 #endif
 
-#if linux
+#if defined(linux) || defined(__APPLE__)
    #include <iostream>
 #endif
 #include <string>

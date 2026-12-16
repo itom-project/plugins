@@ -35,8 +35,7 @@
 #ifndef _OPENGPS_LINUX_ENVIRONMENT_HXX
 #define _OPENGPS_LINUX_ENVIRONMENT_HXX
 
-#ifdef linux
-
+#if defined(linux) || defined(__APPLE__)
 #ifndef _OPENGPS_ENVIRONMENT_HXX
 #  include "environment.hxx"
 #endif

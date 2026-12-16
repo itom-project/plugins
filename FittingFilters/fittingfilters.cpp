@@ -29,7 +29,7 @@
 #include "DataObject/dataObjectFuncs.h"
 #include "opencv2/imgproc/imgproc.hpp"
 
-#include <omp.h>
+#include "opencv2/core/utility.hpp"
 #include <QtCore/QtPlugin>
 #include <qstringlist.h>
 #include <qvariant.h>
@@ -38,7 +38,39 @@
 #include "gitVersion.h"
 #include <qnumeric.h>
 
+#include <algorithm>
+
 using namespace ito;
+
+namespace
+{
+//! cv::ParallelLoopBody that calls a lambda (cv::parallel_for_ only accepts lambdas
+//! since OpenCV 3.3)
+template <typename Body> class LambdaLoopBody : public cv::ParallelLoopBody
+{
+  public:
+    explicit LambdaLoopBody(const Body& body) : m_body(body)
+    {
+    }
+
+    void operator()(const cv::Range& range) const override
+    {
+        m_body(range);
+    }
+
+  private:
+    const Body& m_body;
+};
+
+//! Calls body(range) for sub ranges of [0, count) in parallel, using the parallel
+//! framework of OpenCV (no OpenMP required: e.g. GCD on macOS). The range is split into at
+//! most numThreads stripes, therefore at most numThreads threads work at the same time.
+template <typename Body> void parallelFor(int count, int numThreads, const Body& body)
+{
+    cv::parallel_for_(
+        cv::Range(0, count), LambdaLoopBody<Body>(body), (double)std::max(1, numThreads));
+}
+} // namespace
 
 //----------------------------------------------------------------------------------------------------------------------------------
 ito::RetVal FittingFiltersInterface::getAddInInst(ito::AddInBase **addInInst)
@@ -721,7 +753,7 @@ to parallelly compute the approximations for each pixel.");
 
     paramsOpt->append( ito::Param("weights", ito::ParamBase::DObjPtr | ito::ParamBase::In, NULL, "weights (same dimensions than data)") );
     paramsOpt->append( ito::Param("xVals", ito::ParamBase::DoubleArray | ito::ParamBase::In, NULL, "x-value vector (length must be the same than z-size of data) [default: equally spaced values are assumed using scale and offset of the data object in z-direction]") );
-    paramsOpt->append( ito::Param("numThreads", ito::ParamBase::Int | ito::ParamBase::In, 1, omp_get_max_threads(), 1,  "number of threads used for the parallel determination") );
+    paramsOpt->append( ito::Param("numThreads", ito::ParamBase::Int | ito::ParamBase::In, 1, cv::getNumberOfCPUs(), 1,  "number of threads used for the parallel determination") );
 
     return retval;
 }
@@ -839,17 +871,15 @@ to parallelly compute the approximations for each pixel.");
                 weightSteps[1] = (int)weightMats[0]->step[1];
             }
 
-            omp_set_num_threads( std::min(omp_get_max_threads(),numThreads));
-
-            /*#pragma omp parallel default(shared)
-            {*/
+            // the rows are distributed to at most numThreads threads; every thread has its
+            // own vectors for the values, weights and coefficients of one pixel
+            parallelFor(m, numThreads, [&](const cv::Range& range) {
                 VecDoub yVals(planes);
                 VecDoub wVals(planes, 1);
                 VecDoub coefficients(order+1);
                 Doub chisq; // = 0.0;
 
-                #pragma omp parallel for firstprivate(yVals, wVals, coefficients, chisq)
-                for (int mi = 0; mi < m; ++mi)
+                for (int mi = range.start; mi < range.end; ++mi)
                 {
                     for (int ni = 0; ni < n; ++ni)
                     {
@@ -887,7 +917,7 @@ to parallelly compute the approximations for each pixel.");
                         *( (ito::float64*)(coeffMats[order+1]->data + coeffSteps[0] * mi + coeffSteps[1] * ni) ) = chisq;
                     }
                 }
-            //} //end pragma parallel
+            });
 
             delete[] dataMats;
             delete[] weightMats;
@@ -929,7 +959,7 @@ for the line regression fits and a singular value decomposition for all other ca
     paramsMand->append( ito::Param("order", ito::ParamBase::Int | ito::ParamBase::In, 1, 7, 1, "polynomial order"));
 
     paramsOpt->append( ito::Param("axis", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 1, "axis index along which the 1d regressions are independently determined and subtracted (0: vertical, 1: horizontal)."));
-    paramsOpt->append( ito::Param("numThreads", ito::ParamBase::Int | ito::ParamBase::In, 1, omp_get_max_threads(), 1,  "number of threads used for the parallel determination") );
+    paramsOpt->append( ito::Param("numThreads", ito::ParamBase::Int | ito::ParamBase::In, 1, cv::getNumberOfCPUs(), 1,  "number of threads used for the parallel determination") );
 
     return retval;
 }
@@ -1012,84 +1042,78 @@ for the line regression fits and a singular value decomposition for all other ca
             break;
         }
 
-        VecDoub values(axis == 0 ? m : n);
-        VecDoub indices(axis == 0 ? m : n);
+        const int valuesLength = (axis == 0) ? m : n;
+        VecDoub indices(valuesLength);
         for (int i = 0; i < indices.size(); ++i)
         {
             indices[i] = i;
         }
-        VecDoub weights(axis == 0 ? m : n, 1.0);
-        VecDoub coefficients(order+1);
+        VecDoub weights(valuesLength, 1.0);
 
-        omp_set_num_threads( std::min(omp_get_max_threads(),numThreads));
+        // calls fitAndSubtract(i, values, coefficients) for i in [0, count), distributed to
+        // at most numThreads threads; every thread has its own values and coefficients
+        auto forEachLine = [&](int count, const auto& fitAndSubtract) {
+            parallelFor(count, numThreads, [&](const cv::Range& range) {
+                VecDoub values(valuesLength);
+                VecDoub coefficients(order + 1);
+                for (int i = range.start; i < range.end; ++i)
+                {
+                    fitAndSubtract(i, values, coefficients);
+                }
+            });
+        };
 
         if (axis == 0) //vertical
         {
             switch (input->getType())
             {
             case ito::tUInt8:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < n; ++i)
-                {
+                forEachLine(n, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(&((const ito::uint8*)(input_->data))[i], m, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(&((ito::uint8*)(output_->data))[i], m, coefficients, step);
-                }
+                });
                 break;
             case ito::tInt8:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < n; ++i)
-                {
+                forEachLine(n, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(&((const ito::int8*)(input_->data))[i], m, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(&((ito::int8*)(output_->data))[i], m, coefficients, step);
-                }
+                });
                 break;
             case ito::tUInt16:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < n; ++i)
-                {
+                forEachLine(n, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(&((const ito::uint16*)(input_->data))[i], m, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(&((ito::uint16*)(output_->data))[i], m, coefficients, step);
-                }
+                });
                 break;
             case ito::tInt16:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < n; ++i)
-                {
+                forEachLine(n, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(&((const ito::int16*)(input_->data))[i], m, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(&((ito::int16*)(output_->data))[i], m, coefficients, step);
-                }
+                });
                 break;
             case ito::tUInt32:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < n; ++i)
-                {
+                forEachLine(n, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(&((const ito::uint32*)(input_->data))[i], m, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(&((ito::uint32*)(output_->data))[i], m, coefficients, step);
-                }
+                });
                 break;
             case ito::tInt32:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < n; ++i)
-                {
+                forEachLine(n, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(&((const ito::int32*)(input_->data))[i], m, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(&((ito::int32*)(output_->data))[i], m, coefficients, step);
-                }
+                });
                 break;
             case ito::tFloat32:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < n; ++i)
-                {
+                forEachLine(n, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(&((const ito::float32*)(input_->data))[i], m, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(&((ito::float32*)(output_->data))[i], m, coefficients, step);
-                }
+                });
                 break;
             case ito::tFloat64:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < n; ++i)
-                {
+                forEachLine(n, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(&((const ito::float64*)(input_->data))[i], m, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(&((ito::float64*)(output_->data))[i], m, coefficients, step);
-                }
+                });
                 break;
             }
         }
@@ -1098,68 +1122,52 @@ for the line regression fits and a singular value decomposition for all other ca
             switch (input->getType())
             {
             case ito::tUInt8:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < m; ++i)
-                {
+                forEachLine(m, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic((const ito::uint8*)(input_->ptr(i)), n, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(((ito::uint8*)(output_->ptr(i))), n, coefficients);
-                }
+                });
                 break;
             case ito::tInt8:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < n; ++i)
-                {
+                forEachLine(m, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(((const ito::int8*)(input_->ptr(i))), n, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(((ito::int8*)(output_->ptr(i))), n, coefficients);
-                }
+                });
                 break;
             case ito::tUInt16:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < m; ++i)
-                {
+                forEachLine(m, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(((const ito::uint16*)(input_->ptr(i))), n, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(((ito::uint16*)(output_->ptr(i))), n, coefficients);
-                }
+                });
                 break;
             case ito::tInt16:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < m; ++i)
-                {
+                forEachLine(m, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(((const ito::int16*)(input_->ptr(i))), n, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(((ito::int16*)(output_->ptr(i))), n, coefficients);
-                }
+                });
                 break;
             case ito::tUInt32:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < m; ++i)
-                {
+                forEachLine(m, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(((const ito::uint32*)(input_->ptr(i))), n, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(((ito::uint32*)(output_->ptr(i))), n, coefficients);
-                }
+                });
                 break;
             case ito::tInt32:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < m; ++i)
-                {
+                forEachLine(m, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(((const ito::int32*)(input_->ptr(i))), n, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(((ito::int32*)(output_->ptr(i))), n, coefficients);
-                }
+                });
                 break;
             case ito::tFloat32:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < m; ++i)
-                {
+                forEachLine(m, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(((const ito::float32*)(input_->ptr(i))), n, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(((ito::float32*)(output_->ptr(i))), n, coefficients);
-                }
+                });
                 break;
             case ito::tFloat64:
-                #pragma omp parallel for firstprivate(coefficients)
-                for (int i = 0; i < m; ++i)
-                {
+                forEachLine(m, [&](int i, VecDoub& values, VecDoub& coefficients) {
                     polyfit1d_basic(((const ito::float64*)(input_->ptr(i))), n, indices, values, weights, fit, coefficients, step);
                     polyval1d_subtract_basic(((ito::float64*)(output_->ptr(i))), n, coefficients);
-                }
+                });
                 break;
             }
         }
