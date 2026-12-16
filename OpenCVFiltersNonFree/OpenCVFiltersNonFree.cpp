@@ -33,9 +33,10 @@
 
 #include <qplugin.h>
 
-#if (CV_MAJOR_VERSION >= 3)
-
-#include "opencv2\features2d.hpp"
+#if (CV_MAJOR_VERSION >= 5)
+#include "opencv2/features.hpp" // SIFT (OpenCV >= 5: module features)
+#elif (CV_MAJOR_VERSION >= 3)
+#include "opencv2/features2d.hpp" // SIFT is part of features2d since OpenCV 4.4
 #elif (CV_MAJOR_VERSION > 2 || CV_MINOR_VERSION > 3)
 #include "opencv2/nonfree/nonfree.hpp"
 #endif
@@ -135,19 +136,20 @@ reference: David G. Lowe, \"Distinctive image features from scale-invariant key 
 
     if (!retval.containsError())
     {
-#if CV_MAJOR_VERSION >= 3
-        cv::Feature2D detector;
-#else
-        cv::SIFT detector;
-#endif
         std::vector<cv::KeyPoint> keypoints;
         cv::Mat descriptors;
 
         try
         {
+#if CV_MAJOR_VERSION >= 3
+            // SIFT itself: detect / compute of the abstract cv::Feature2D are not implemented
+            cv::Ptr<cv::SIFT> detector = cv::SIFT::create();
+            detector->detectAndCompute(*(image->getCvPlaneMat(0)), cv::noArray(), keypoints, descriptors);
+#else
+            cv::SIFT detector;
             detector.detect(*(image->getCvPlaneMat(0)), keypoints);
             detector.compute(*(image->getCvPlaneMat(0)),keypoints, descriptors);
-
+#endif
         }
         catch (cv::Exception exc)
         {
