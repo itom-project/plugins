@@ -440,4 +440,3 @@ This function draws matches of keypoints from two images in the output image. Ma
 
     return retval;
 }
-

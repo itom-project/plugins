@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Self-test of the DIC plugin (run inside itom after building the plugin).
 
@@ -70,7 +69,7 @@ for name, typ, coeffs, kw in cases:
     filter("DICGenImages", dataObject(pos[:, :2].copy()), truth, typ, dataObject(np.array(coeffs, dtype=np.float32)),
            displacementOnly=1, refSizeX=N, refSizeY=N, **kw)
     truth = np.array(truth)
-    print("\n%s  (max |u| %.2f px)" % (name, np.hypot(truth[:, 0], truth[:, 1]).max()))
+    print("\n{}  (max |u| {:.2f} px)".format(name, np.hypot(truth[:, 0], truth[:, 1]).max()))
 
     # diagnostics 1: initial guess only
     coeff, cc, status = dataObject(), dataObject(), dataObject()
