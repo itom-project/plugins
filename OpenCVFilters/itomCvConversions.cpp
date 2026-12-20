@@ -226,7 +226,7 @@ ito::RetVal setOutputArrayToDataObject(ito::ParamBase &dataObjParam, const cv::M
                 }
                 else
                 {
-                    const int* sizes_ptr = 
+                    const int* sizes_ptr =
 #if (CV_MAJOR_VERSION >= 5)
                      mat_.size.data();
 #else
