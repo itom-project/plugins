@@ -27,6 +27,11 @@ try:
 except:
     from auxFuncs import *
 
+try:
+    from . import cameraModel
+except:
+    import cameraModel
+
 reloadModules = 1
 
 class dicGuiUi(ItomUi):
@@ -926,8 +931,77 @@ Depth of Field (1 pixel defocus): {:7.2f}".format(camMat[0,0], \
 
         self.sys().saveConfig()
 
+    def cameraModelSelected(self):
+        """True if the camera model (pixel integration) is selected as image formation."""
+        try:
+            return self.gui.cbImgFormation["currentIndex"] == 1
+        except Exception:
+            return False
+
+    @ItomUi.autoslot("int")
+    def on_cbImgFormation_currentIndexChanged(self, index):
+        for w in ("dsbCamNoise", "sbCamSceneS", "sbCamSeed"):
+            try:
+                getattr(self.gui, w)["enabled"] = (index == 1)
+            except Exception:
+                pass
+
+    def genImagesCameraModel(self, defType, distCoeff, params):
+        """Reference and deformed image with the camera model (cameraModel.py): continuous scene, deformation by
+        pre-image, area integration over 4 x 4 sub-samples per pixel for both images, heteroscedastic sensor noise
+        and quantisation. Avoids the 'inverse crime' of spline-generated images."""
+        S = int(self.gui.sbCamSceneS["value"])
+        noise = float(self.gui.dsbCamNoise["value"])
+        seed = int(self.gui.sbCamSeed["value"]) or None
+        bits = int(self.gui.sbBit["value"])
+        if bits > 16:
+            bits = 0        # no quantisation
+        maxGrey = 2 ** bits - 1 if bits else 255.0
+        if self.gui.cb3DProj["checked"]:
+            ui.msgWarning("Warning", "The camera model generates 2D images only, the 3D projection is ignored.")
+        if self.gui.cbInpFileType["currentIndex"] == 0:
+            scene = cameraModel.speckle_scene(self.gui.sbSizeY["value"], self.gui.sbSizeX["value"],
+                                              speckle_size=self.gui.sbSpeckleSize["value"], max_grey=maxGrey,
+                                              seed=seed, S=S)
+        else:
+            nf = self.gui.pleImageFile["currentPath"]
+            if nf[-4:] == '.idc':
+                tmpImg = list(loadIDC(nf).values())[0]
+            elif nf[-4:].lower() == '.nef':
+                # RAW file: combine each 2 x 2 Bayer cell into one value (no demosaicing interpolation)
+                tmpObj = dataObject()
+                filter("loadRawImage", nf, tmpObj, "-o 0 -4 -D -j -T -t 0")
+                raw = np.array(tmpObj, dtype=np.float64)
+                h, w = raw.shape[0] // 2 * 2, raw.shape[1] // 2 * 2
+                raw = raw[:h, :w]
+                tmpImg = 0.25 * (raw[0::2, 0::2] + raw[0::2, 1::2] + raw[1::2, 0::2] + raw[1::2, 1::2])
+            else:
+                tmpImg = dataObject()
+                filter("loadAnyImage", tmpImg, nf)
+                if tmpImg.dtype == 'rgba32':
+                    filter("cvCvtColor", tmpImg, tmpImg, 7)
+            img = np.array(tmpImg, dtype=np.float64)
+            if img.max() > maxGrey:
+                img = img * (0.8 * maxGrey / np.percentile(img, 99.5))
+            # the file image is the scene with S samples per camera pixel: camera image = file size / S
+            scene = cameraModel.scene_from_image(img, S, margin=0)
+        ref, dfm, displ = cameraModel.generate(scene, defType, np.array(distCoeff).ravel(), G=4, noise_sigma=noise,
+                                              bits=bits, seed=seed, **params)
+        self.sys().data["imageOrig"] = dataObject(np.ascontiguousarray(ref))
+        self.sys().data["imageDef"] = dataObject(np.ascontiguousarray(dfm))
+        self.sys().data["displTruth"] = dataObject(np.ascontiguousarray(displ))
+        self.generateRun = self.generateRun + 1
+        self.updateInpImage()
+
     @ItomUi.autoslot("")
     def on_pbGenImages_pressed(self):
+        if self.cameraModelSelected():
+            distCoeff = [getattr(self.gui, "dsbD%d" % k)["value"] for k in range(1, 13)]
+            params = dict(nu=self.gui.dsbNu["value"], E=self.gui.dsbE["value"], T=self.gui.dsbT["value"],
+                          M=self.gui.dsbM["value"], I=self.gui.dsbI["value"], te=self.gui.dsbTe["value"],
+                          tr=self.gui.dsbTr["value"], Pa=self.gui.dsbPa["value"], Pc=self.gui.dsbPc["value"])
+            self.genImagesCameraModel(self.gui.cbDefType["currentIndex"], distCoeff, params)
+            return
         if self.gui.cbInpFileType["currentIndex"] == 0:
             self.sys().data["imageOrig"] = SpeckleIntFkt(self.gui.sbSizeX["value"], self.gui.sbSizeY["value"], self.gui.sbSpeckleSize["value"], 2**self.gui.sbBit["value"] - 1)
         else:

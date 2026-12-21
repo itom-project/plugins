@@ -2120,7 +2120,109 @@
                    </property>
                   </widget>
                  </item>
-                 <item row="7" column="1">
+                 <item row="8" column="0">
+                  <widget class="QLabel" name="labelImgFormation">
+                   <property name="text">
+                    <string>Image Formation</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="8" column="1">
+                  <widget class="QComboBox" name="cbImgFormation">
+                   <property name="toolTip">
+                    <string>Spline generator: DICGenImages (fast, interpolates the camera image with a septic B-spline - favours high-order interpolation in the DIC). Camera model: continuous scene, deformation by pre-image and area integration over the pixel, sensor noise and quantisation (cameraModel.py, slower, recommended for evaluating DIC settings).</string>
+                   </property>
+                   <item>
+                    <property name="text">
+                     <string>Spline Generator (DICGenImages)</string>
+                    </property>
+                   </item>
+                   <item>
+                    <property name="text">
+                     <string>Camera Model (Pixel Integration)</string>
+                    </property>
+                   </item>
+                  </widget>
+                 </item>
+                 <item row="9" column="0">
+                  <widget class="QLabel" name="labelCamNoise">
+                   <property name="text">
+                    <string>Noise Sigma (grey)</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="9" column="1">
+                  <widget class="QDoubleSpinBox" name="dsbCamNoise">
+                   <property name="enabled">
+                    <bool>false</bool>
+                   </property>
+                   <property name="toolTip">
+                    <string>Sensor noise of the camera model: variance (sigma/2)^2 (1 + 0.029 I); sigma 2 gives a standard deviation of 2.1 grey values at grey 115 (DIC Challenge 2.0 images). 0: quantisation only.</string>
+                   </property>
+                   <property name="buttonSymbols">
+                    <enum>QAbstractSpinBox::NoButtons</enum>
+                   </property>
+                   <property name="maximum">
+                    <double>100.000000000000000</double>
+                   </property>
+                   <property name="value">
+                    <double>0.000000000000000</double>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="10" column="0">
+                  <widget class="QLabel" name="labelCamSceneS">
+                   <property name="text">
+                    <string>Scene Samples per Pixel</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="10" column="1">
+                  <widget class="QSpinBox" name="sbCamSceneS">
+                   <property name="enabled">
+                    <bool>false</bool>
+                   </property>
+                   <property name="toolTip">
+                    <string>Resolution of the scene relative to the camera. Simulated speckle: fine grid with S samples per pixel (4 recommended). From file: the file image is the scene, the camera image has the file size divided by S (use S &gt;= 2 so that the scene is finer than the camera).</string>
+                   </property>
+                   <property name="buttonSymbols">
+                    <enum>QAbstractSpinBox::NoButtons</enum>
+                   </property>
+                   <property name="minimum">
+                    <number>1</number>
+                   </property>
+                   <property name="maximum">
+                    <number>8</number>
+                   </property>
+                   <property name="value">
+                    <number>4</number>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="11" column="0">
+                  <widget class="QLabel" name="labelCamSeed">
+                   <property name="text">
+                    <string>Random Seed</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="11" column="1">
+                  <widget class="QSpinBox" name="sbCamSeed">
+                   <property name="enabled">
+                    <bool>false</bool>
+                   </property>
+                   <property name="toolTip">
+                    <string>Seed for the speckle pattern and the noise (0: random). The deformed image uses seed + 1 for its noise.</string>
+                   </property>
+                   <property name="buttonSymbols">
+                    <enum>QAbstractSpinBox::NoButtons</enum>
+                   </property>
+                   <property name="maximum">
+                    <number>2147483646</number>
+                   </property>
+                  </widget>
+                 </item>
+                 <item row="12" column="1">
                   <spacer name="verticalSpacer">
                    <property name="orientation">
                     <enum>Qt::Vertical</enum>

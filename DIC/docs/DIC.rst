@@ -65,3 +65,11 @@ Changes 2026
   now uses the standard beam field (the former formula contained a sign(x y) discontinuity), rigid body
   motion uses area averaging like the other cases, optional Gaussian noise (``noiseSigma``, ``noiseSeed``).
 * ``tests/dic_selftest.py``: synthetic self-test to run inside itom.
+* Camera model for test images (``dicgui/cameraModel.py``, plain Python): continuous scene (synthetic speckle on a
+  fine grid or a high-resolution image / RAW super-pixels), deformation by pre-image with the load cases of
+  ``DICGenImages``, area integration over G x G sub-samples per pixel for reference and deformed image,
+  heteroscedastic sensor noise and quantisation. Avoids the 'inverse crime' of spline-generated images. Selectable in
+  the GUI (image generation page: Image Formation, Noise Sigma, Scene Samples per Pixel, Random Seed); test:
+  ``tests/camera_model_test.py``.
+* ``virtualExperiment``: code of the statistical evaluation of the DIC settings (design of experiments, itom driver, R
+  analysis, DIC Challenge 2.0 verification), see ``virtualExperiment/README.md``.
