@@ -81,19 +81,14 @@ class dicGuiUi(ItomUi):
 
         uiFile = os.path.join(ownDir, "ui/dicgui.ui")
         uiFile = os.path.abspath(uiFile)
-        if userIsDeveloper() :
-            ItomUi.__init__(self, uiFile, ui.TYPEWINDOW, childOfMainWindow=True, deleteOnClose = True)
-        else:
-            ItomUi.__init__(self, uiFile, ui.TYPEDOCKWIDGET, childOfMainWindow=True, deleteOnClose = True)
+        # the ui root is a QDialog, which cannot be docked -> always open as window
+        ItomUi.__init__(self, uiFile, ui.TYPEWINDOW, childOfMainWindow=True, deleteOnClose = True)
         if (self.gui != None):
             self.gui.ple_selCalibDir["currentPath"] = ownDir
             self.gui.le_baseFName["text"] = "distCalib_" + time.strftime("%Y%m%d_%H%M")
         self.gui.teCalibData["plainText"] = "N/A"
 
-        if self.sys().cfg["channels"] != []:
-            numChan = len(self.sys().cfg["channels"])
-        else:
-            numChan = 0
+        numChan = len(self.sys().cfg["channels"])
         self.sys().resultObj = dataObject([5, self.sys().preAllocSize],dtype='float64')
 
     def __del__(self):
