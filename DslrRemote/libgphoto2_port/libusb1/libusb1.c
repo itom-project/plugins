@@ -712,7 +712,7 @@ gp_libusb1_msg_write_lib(GPPort *port, int request, int value, int index,
 	char *bytes, int size)
 {
 	return gp_libusb1_msg (port, request, value, index, bytes, size,
-					LIBUSB_REQUEST_TYPE_VENDOR | LIBUSB_RECIPIENT_DEVICE,
+					(int)LIBUSB_REQUEST_TYPE_VENDOR | (int)LIBUSB_RECIPIENT_DEVICE,
 					GP_ERROR_IO_WRITE);
 }
 
@@ -721,7 +721,7 @@ gp_libusb1_msg_read_lib(GPPort *port, int request, int value, int index,
 	char *bytes, int size)
 {
 	return gp_libusb1_msg (port, request, value, index, bytes, size,
-					LIBUSB_REQUEST_TYPE_VENDOR | LIBUSB_RECIPIENT_DEVICE | LIBUSB_ENDPOINT_IN,
+					(int)LIBUSB_REQUEST_TYPE_VENDOR | (int)LIBUSB_RECIPIENT_DEVICE | LIBUSB_ENDPOINT_IN,
 					GP_ERROR_IO_READ);
 }
 
@@ -734,7 +734,7 @@ gp_libusb1_msg_interface_write_lib(GPPort *port, int request,
 	int value, int index, char *bytes, int size)
 {
 	return gp_libusb1_msg (port, request, value, index, bytes, size,
-					LIBUSB_REQUEST_TYPE_VENDOR | LIBUSB_RECIPIENT_INTERFACE,
+					(int)LIBUSB_REQUEST_TYPE_VENDOR | (int)LIBUSB_RECIPIENT_INTERFACE,
 					GP_ERROR_IO_WRITE);
 }
 
@@ -744,7 +744,7 @@ gp_libusb1_msg_interface_read_lib(GPPort *port, int request,
 	int value, int index, char *bytes, int size)
 {
 	return gp_libusb1_msg (port, request, value, index, bytes, size,
-					LIBUSB_REQUEST_TYPE_VENDOR | LIBUSB_RECIPIENT_INTERFACE | LIBUSB_ENDPOINT_IN,
+					(int)LIBUSB_REQUEST_TYPE_VENDOR | (int)LIBUSB_RECIPIENT_INTERFACE | LIBUSB_ENDPOINT_IN,
 					GP_ERROR_IO_READ);
 }
 
@@ -758,7 +758,7 @@ gp_libusb1_msg_class_write_lib(GPPort *port, int request,
 	int value, int index, char *bytes, int size)
 {
 	return gp_libusb1_msg (port, request, value, index, bytes, size,
-					LIBUSB_REQUEST_TYPE_CLASS | LIBUSB_RECIPIENT_INTERFACE,
+					(int)LIBUSB_REQUEST_TYPE_CLASS | (int)LIBUSB_RECIPIENT_INTERFACE,
 					GP_ERROR_IO_WRITE);
 }
 
@@ -768,7 +768,7 @@ gp_libusb1_msg_class_read_lib(GPPort *port, int request,
 	int value, int index, char *bytes, int size)
 {
 	return gp_libusb1_msg (port, request, value, index, bytes, size,
-					LIBUSB_REQUEST_TYPE_CLASS | LIBUSB_RECIPIENT_INTERFACE | LIBUSB_ENDPOINT_IN,
+					(int)LIBUSB_REQUEST_TYPE_CLASS | (int)LIBUSB_RECIPIENT_INTERFACE | LIBUSB_ENDPOINT_IN,
 					GP_ERROR_IO_READ);
 }
 

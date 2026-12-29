@@ -5553,7 +5553,7 @@ _put_Canon_EOS_ViewFinder(CONFIG_PUT_ARGS) {
 	else
 		xval.u32 = 0;
 	C_PTP_MSG (ptp_canon_eos_setdevicepropvalue (params, PTP_DPC_CANON_EOS_EVFOutputDevice, &xval, PTP_DTC_UINT32),
-		   "ptp2_eos_viewfinder enable", "setval of evf outputmode to %d failed", xval.u32);
+		   "setval of evf outputmode to %d failed", xval.u32);
 	return GP_OK;
 }
 

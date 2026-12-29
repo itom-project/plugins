@@ -81,7 +81,7 @@ camera_abilities (CameraAbilitiesList *list)
  * \returns a gphoto2 error code
  **/
 int
-camera_init (Camera *camera)
+camera_init (Camera *camera, GPContext *context)
 {
 	/* Dummy implementation */
 	return (GP_OK);

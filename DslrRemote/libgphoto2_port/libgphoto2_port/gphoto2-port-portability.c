@@ -144,10 +144,16 @@ int gp_system_closedir (gp_system_dir d) {
 int gp_system_is_file (const char *filename) {
 
         struct stat st;
+        char path[1024];
 
-        gp_port_win_convert_path(filename);
+        if (strlen(filename) >= sizeof(path))
+                return 0;
 
-        if (stat(filename, &st)!=0)
+        /* convert a copy, filename must not be changed */
+        strcpy(path, filename);
+        gp_port_win_convert_path(path);
+
+        if (stat(path, &st)!=0)
                 return 0;
         return (st.st_mode & _S_IFREG);
 }
@@ -155,13 +161,19 @@ int gp_system_is_file (const char *filename) {
 int gp_system_is_dir (const char *dirname) {
 
         struct stat st;
+        char path[1024];
 
         if (strlen(dirname) <= 3)
                 return 1;
 
-        gp_port_win_convert_path(dirname);
+        if (strlen(dirname) >= sizeof(path))
+                return 0;
 
-        if (stat(dirname, &st)!=0)
+        /* convert a copy, dirname must not be changed */
+        strcpy(path, dirname);
+        gp_port_win_convert_path(path);
+
+        if (stat(path, &st)!=0)
                 return 0;
         return (st.st_mode & _S_IFDIR);
 }

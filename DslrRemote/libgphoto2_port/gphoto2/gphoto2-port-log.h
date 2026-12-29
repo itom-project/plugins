@@ -234,22 +234,16 @@ __attribute__((__format__(printf,4,5)))
 	}\
 } while(0)
 
-#ifdef WIN32
-  // MSVC c-frontend has problems with variadic arguments in macros ...
-#define C_PARAMS_MSG(PARAMS, MSG) do {\
+/* The message is formatted first, since the preprocessor of MSVC does not remove the comma
+ * before empty variadic arguments in nested macros. */
+#define C_PARAMS_MSG(PARAMS, ...) do {\
 	if (!(PARAMS)) {\
-		GP_LOG_E ("Invalid parameters: " #MSG " ('%s' is NULL/FALSE.)", "", #PARAMS);\
-		return GP_ERROR_BAD_PARAMETERS;\
-    	}\
-  } while(0)
-#else
-#define C_PARAMS_MSG(PARAMS, MSG, ...) do {\
-	if (!(PARAMS)) {\
-		GP_LOG_E ("Invalid parameters: " #MSG " ('%s' is NULL/FALSE.)", ##__VA_ARGS__, #PARAMS);\
+		char msg_str[256] = "";\
+		snprintf(msg_str, sizeof(msg_str) - 1, __VA_ARGS__);\
+		GP_LOG_E ("Invalid parameters: %s ('%s' is NULL/FALSE.)", msg_str, #PARAMS);\
 		return GP_ERROR_BAD_PARAMETERS;\
 	}\
 } while(0)
-#endif
 
 #endif /* _GPHOTO2_INTERNAL_CODE */
 
