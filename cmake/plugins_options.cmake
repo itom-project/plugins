@@ -45,6 +45,22 @@ else()
 endif()
 message(STATUS "Plugin build options of ${PROJECT_NAME}: column '${_itom_plugin_platform}'")
 
+# Description of the letters in the plugin table below (one letter per plugin and platform):
+#
+# X (Off):     The plugin is currently not supported on this platform, either because required
+#              resources are not available or because it has not been tested and approved yet.
+# D (Default): Tested and approved. The plugin can be built without additional 3rd party
+#              resources or with those provided via itomProject/external. Default plugins are
+#              part of the installer and shipped with every itom distribution.
+# S (Setup):   Tested and approved, but the plugin needs additional resources that are not
+#              provided by the itom project, usually because of conflicting licenses. Setup
+#              plugins are part of the installer and shipped. Their usage usually requires
+#              additional resources, as described in the respective plugin documentation.
+# T (Test):    The plugin is currently in the process of being tested and approved. It is not
+#              yet part of the installer and the shipment process.
+#
+# The CMake option PLUGIN_BUILD_OPTION selects which plugins are enabled:
+# default = D, setup = D and S, test = D, S and T.
 macro(itom_plugin_option PLUGIN_ID)
 
     set(PLUGINS_LIST    # Legend: X = OFF, D = Default, S = Setup, T = Test
@@ -227,7 +243,7 @@ macro(itom_plugin_option PLUGIN_ID)
     "+-------------------------------+---------------------------------------------+"
     "| PLUGIN_x3pio                  |   D   |   D   |    X    |    X     |   X    |"
     "+-------------------------------+---------------------------------------------+"
-    "| PLUGIN_Xeneth                 |   T   |   X   |    X    |    X     |   X    |"
+    "| PLUGIN_Xeneth                 |   S   |   X   |    X    |    X     |   X    |"
     "+-------------------------------+---------------------------------------------+"
     "| PLUGIN_XIMEA                  |   S   |   T   |    X    |    X     |   X    |"
 )
