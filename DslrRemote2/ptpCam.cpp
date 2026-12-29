@@ -643,13 +643,13 @@ ito::RetVal PtpCam::show_info(int portnum, short force, QString &info)
     if (retval.containsError())
         return retval;
 
-    info.append("Model: %1\n").arg(params.deviceinfo.Model);
-    info.append("  Manufacturer: %1\n").arg(params.deviceinfo.Manufacturer);
-    info.append("  Serial Number: %1\n").arg(params.deviceinfo.SerialNumber);
-    info.append("  Device Version: %1\n").arg(params.deviceinfo.DeviceVersion);
-    info.append("  Extension ID: 0x%1\n").arg(params.deviceinfo.VendorExtensionID);
-    info.append("  Extension Description: %1\n").arg(params.deviceinfo.VendorExtensionDesc);
-    info.append("  Extension Version: %1\n").arg(params.deviceinfo.VendorExtensionVersion);
+    info.append(QString("Model: %1\n").arg(params.deviceinfo.Model));
+    info.append(QString("  Manufacturer: %1\n").arg(params.deviceinfo.Manufacturer));
+    info.append(QString("  Serial Number: %1\n").arg(params.deviceinfo.SerialNumber));
+    info.append(QString("  Device Version: %1\n").arg(params.deviceinfo.DeviceVersion));
+    info.append(QString("  Extension ID: 0x%1\n").arg(params.deviceinfo.VendorExtensionID, 8, 16, QChar('0')));
+    info.append(QString("  Extension Description: %1\n").arg(params.deviceinfo.VendorExtensionDesc));
+    info.append(QString("  Extension Version: %1\n").arg(params.deviceinfo.VendorExtensionVersion));
     // printf("Model: %s\n", params.deviceinfo.Model);
     // printf("  manufacturer: %s\n", params.deviceinfo.Manufacturer);
     // printf("  serial number: '%s'\n", params.deviceinfo.SerialNumber);
