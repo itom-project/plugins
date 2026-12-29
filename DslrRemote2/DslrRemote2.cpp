@@ -1016,12 +1016,16 @@ ito::RetVal DslrRemote::execFunc(const QString funcName, QSharedPointer<QVector<
         uint32_t fhandle = atoi((char*)param1->getVal<void*>());
         if (fhandle != 0)
         {
-            uint32_t ftype;
-            retValue += getFileFromCam((ito::DataObject*)param2->getVal<void*>(), fhandle, ftype);
+            uint32_t ftype = 0;
+            retValue += m_ptp_cam->get_filetype(m_ptp_portnum, 0, fhandle, ftype);
+            if (!retValue.containsError())
+            {
+                retValue += getFileFromCam((ito::DataObject*)param2->getVal<void*>(), fhandle, ftype);
+            }
         }
         else
         {
-            uint32_t ftype;
+            uint32_t ftype = 0;
             retValue += m_ptp_cam->get_filehandlebyname(m_ptp_portnum, 0, (char*)param1->getVal<void*>(), fhandle, ftype, this);
             retValue += getFileFromCam((ito::DataObject*)param2->getVal<void*>(), fhandle, ftype);
         }

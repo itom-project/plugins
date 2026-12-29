@@ -65,6 +65,7 @@ public:
     ito::RetVal delete_all_files(int portnum, short force);
     ito::RetVal save_object(PTPParams *params, uint32_t handle, char* filename, PTPObjectInfo oi, int overwrite);
     ito::RetVal get_save_object(PTPParams *params, uint32_t handle, char* filename, int overwrite);
+    ito::RetVal get_filetype(int portnum, short force, uint32_t handle, uint32_t &ftype);
     ito::RetVal get_file(int portnum, short force, uint32_t handle, char* filename, int overwrite);
     ito::RetVal get_filehandlebyname(int portnum, short force, char *camfilename, uint32_t &fhandle, uint32_t &type, DslrRemote *parentHandle);
     ito::RetVal get_all_files(int portnum, short force, int overwrite);

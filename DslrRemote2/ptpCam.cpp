@@ -1745,6 +1745,31 @@ ito::RetVal PtpCam::get_filehandlebyname(int portnum, short force, char *camfile
 }
 
 //----------------------------------------------------------------------------------------------------------------------------------
+ito::RetVal PtpCam::get_filetype(int portnum, short force, uint32_t handle, uint32_t &ftype)
+{
+    ito::RetVal retval;
+    PTPParams params;
+    PTP_USB ptp_usb;
+    PTPObjectInfo oi;
+
+    ftype = 0;
+
+    retval += open_camera(portnum, force, &ptp_usb, &params, &m_pdev);
+    if (retval.containsError())
+        return retval;
+
+    if (ptp_getobjectinfo(&params, handle, &oi) == PTP_RC_OK)
+        ftype = oi.ObjectFormat;
+    else
+        retval += ito::RetVal(ito::retError, 0, QObject::tr("Could not get object info").toLatin1().data());
+
+    retval += close_camera(&ptp_usb, &params, m_pdev);
+    m_pdev = NULL;
+
+    return retval;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
 ito::RetVal PtpCam::get_file(int portnum, short force, uint32_t handle, char* filename, int overwrite)
 {
     ito::RetVal retval;
@@ -2065,11 +2090,18 @@ ito::RetVal PtpCam::set_property(PTPParams* params, uint16_t property, const cha
             val = (void *)value;
     }
 
-    if (ptp_setdevicepropvalue(params, property, val, datatype))
+    uint16_t result = ptp_setdevicepropvalue(params, property, val, datatype);
+    if (result != PTP_RC_OK)
     {
+        ptp_perror(params, result);
         retval += ito::RetVal(ito::retError, 0, QObject::tr("error setting property").toLatin1().data());
     }
-    free(val);
+
+    // for strings, val points to the value of the caller, which must not be freed here
+    if (datatype != PTP_DTC_STR)
+    {
+        free(val);
+    }
 
     return retval;
 }
@@ -2217,7 +2249,6 @@ ito::RetVal PtpCam::getset_property_internal(PTPParams* params, uint16_t propert
     }
     else
     {
-        uint16_t r;
         propdesc = ptp_prop_getdesc(params, &dpd, NULL);
 /*
         printf("'%s' is set to: ", propname == NULL ? "UNKNOWN" : propname);
@@ -2249,7 +2280,6 @@ ito::RetVal PtpCam::getset_property_internal(PTPParams* params, uint16_t propert
             // printf("FAILED!!!\n");
             fflush(NULL);
             retval += ito::RetVal(ito::retError, 0, QObject::tr("FAILED!!!").toLatin1().data());
-            ptp_perror(params, r);
         }
 //        else
 //            printf("succeeded.\n");
