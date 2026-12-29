@@ -8,7 +8,7 @@
 **License**:    :pluginlicense:`DslrRemote2`
 **Platforms**:  Windows
 **Devices**:    Control Digital Mirror Relex Cameras remotely via the Itom LibUSB Plugin.
-**Author**:     :pluginauthor:`DslrRemote`
+**Author**:     :pluginauthor:`DslrRemote2`
 =============== ========================================================================================================
 
 Overview
