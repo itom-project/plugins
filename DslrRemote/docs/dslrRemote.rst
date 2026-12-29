@@ -11,6 +11,9 @@
 **Author**:     :pluginauthor:`DslrRemote`
 =============== ========================================================================================================
 
+.. deprecated:: 5.0.0
+    This plugin is deprecated and will be removed in a future release. Use the plugin ``DslrRemote2`` instead.
+
 Overview
 ========
 
