@@ -94,11 +94,11 @@ if(MSVC)
 #    list(APPEND PLUGIN_SOURCES ${ITOM_SDK_INCLUDE_DIR}/../pluginLibraryVersion.rc)
 endif()
 
-set(LTDLLIB optimized ../libtool/$(Configuration)/libltdl debug ../libtool/$(Configuration)/libltdld)
-set(REGEXLIB optimized ../regex/$(Configuration)/regex debug ../regex/$(Configuration)/regexd)
-set(LIBUSB1LIB optimized ./libusb1/$(Configuration)/libgphoto2_port_libusb1 debug ./libusb1/$(Configuration)/libgphoto2_port_libusb1d)
-set(PTPPORTLIB optimized ./ptpip/$(Configuration)/libgphoto2_port_ptpip debug ./ptpip/$(Configuration)/libgphoto2_port_ptpipd)
-set(DISKLIB optimized ./disk/$(Configuration)/libgphoto2_port_disk debug ./disk/$(Configuration)/libgphoto2_port_diskd)
+set(LTDLLIB libltdl)
+set(REGEXLIB regex)
+set(LIBUSB1LIB libgphoto2_port_libusb1)
+set(PTPPORTLIB libgphoto2_port_ptpip)
+set(DISKLIB libgphoto2_port_disk)
 
 add_library(${target_name} ${LIBRARY_TYPE} ${PLUGIN_SOURCES} ${PLUGIN_HEADERS})
 
