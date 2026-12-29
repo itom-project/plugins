@@ -67,11 +67,7 @@ if(MSVC)
     list(APPEND PLUGIN_SOURCES ${ITOM_SDK_INCLUDE_DIR}/../pluginLibraryVersion.rc)
 endif()
 
-if(WIN32)
-    set(PTPLIB optimized ./libptp2-1.2.0/$(Configuration)/libptp2 debug ./libptp2-1.2.0/$(Configuration)/libptp2d)
-else(WIN32)
-    set(PTPLIB libptp2)
-endif(WIN32)
+set(PTPLIB libptp2)
 
 add_library(${target_name} SHARED ${PLUGIN_SOURCES} ${PLUGIN_HEADERS})
 
