@@ -59,6 +59,10 @@
     #include <pcl/sample_consensus/impl/sac_model_normal_parallel_plane.hpp>*/
 #endif
 
+#if PCL_VERSION_COMPARE(>=, 1, 7, 0)
+    #include "pclModelFitInliers.h"
+#endif
+
 #include <qstring.h>
 #include <qvariant.h>
 
@@ -328,6 +332,32 @@
 
     }
 
+    // optional parameters for the definition of the inliers, not available for all fits
+    bool separateLimits = false;
+    double maxNormalAngle = M_PI / 2;
+    int maxRefinements = 0;
+    ito::DataObject *inliersObj = NULL;
+
+    for (const ito::ParamBase &opt : opts)
+    {
+        if (strcmp(opt.getName(), "inlierCriterion") == 0)
+        {
+            separateLimits = opt.getVal<int>() == 1;
+        }
+        else if (strcmp(opt.getName(), "maxNormalAngleDeg") == 0)
+        {
+            maxNormalAngle = opt.getVal<double>() * M_PI / 180.0;
+        }
+        else if (strcmp(opt.getName(), "maxRefinements") == 0)
+        {
+            maxRefinements = opt.getVal<int>();
+        }
+        else if (strcmp(opt.getName(), "inliersObj") == 0)
+        {
+            inliersObj = (ito::DataObject*)opt.getVal<void*>();
+        }
+    }
+
     pcl::ModelCoefficients::Ptr fitCoefficients (new pcl::ModelCoefficients);
     pcl::PointIndices::Ptr fitInliers (new pcl::PointIndices);
 
@@ -372,6 +402,7 @@
 
                     // Obtain the cylinder inliers and coefficients
                     seg.segment (*fitInliers, *fitCoefficients);
+                    pclFitInliers::refine(seg, distanceThreshold, maxRefinements, *fitInliers, *fitCoefficients);
                 }
             }
             break;
@@ -408,6 +439,7 @@
                     seg.setProbability (probability);
                     // Obtain the cylinder inliers and coefficients
                     seg.segment (*fitInliers, *fitCoefficients);
+                    pclFitInliers::refine(seg, distanceThreshold, maxRefinements, *fitInliers, *fitCoefficients);
                 }
             }
             break;
@@ -445,12 +477,18 @@
                     seg.setProbability (probability);
                     // Obtain the cylinder inliers and coefficients
                     seg.segment (*fitInliers, *fitCoefficients);
+                    pclFitInliers::refine(seg, distanceThreshold, maxRefinements, *fitInliers, *fitCoefficients);
                 }
             }
             break;
         case ito::pclXYZNormal:
             {
-                pcl::SACSegmentationFromNormals<pcl::PointNormal, pcl::PointNormal> seg(true);
+                pclFitInliers::Segmentation<pcl::PointNormal> seg(true);
+
+                if (separateLimits)
+                {
+                    seg.setSeparateLimits(maxNormalAngle);
+                }
 
                 // Create the segmentation object for cylinder / spherical segmentation and set all the parameters
                 seg.setOptimizeCoefficients (optimizeCoefficients);
@@ -478,11 +516,17 @@
 
                 // Obtain the cylinder inliers and coefficients
                 seg.segment (*fitInliers, *fitCoefficients);
+                pclFitInliers::refine(seg, distanceThreshold, maxRefinements, *fitInliers, *fitCoefficients);
             }
             break;
         case ito::pclXYZINormal:
             {
-                pcl::SACSegmentationFromNormals<pcl::PointXYZINormal, pcl::PointXYZINormal> seg(true);
+                pclFitInliers::Segmentation<pcl::PointXYZINormal> seg(true);
+
+                if (separateLimits)
+                {
+                    seg.setSeparateLimits(maxNormalAngle);
+                }
 
                 // Create the segmentation object for cylinder / spherical segmentation and set all the parameters
                 seg.setOptimizeCoefficients (optimizeCoefficients);
@@ -510,11 +554,17 @@
 
                 // Obtain the cylinder inliers and coefficients
                 seg.segment (*fitInliers, *fitCoefficients);
+                pclFitInliers::refine(seg, distanceThreshold, maxRefinements, *fitInliers, *fitCoefficients);
             }
             break;
         case ito::pclXYZRGBNormal:
             {
-                pcl::SACSegmentationFromNormals<pcl::PointXYZRGBNormal, pcl::PointXYZRGBNormal> seg(true);
+                pclFitInliers::Segmentation<pcl::PointXYZRGBNormal> seg(true);
+
+                if (separateLimits)
+                {
+                    seg.setSeparateLimits(maxNormalAngle);
+                }
 
                 // Create the segmentation object for cylinder / spherical segmentation and set all the parameters
                 seg.setOptimizeCoefficients (optimizeCoefficients);
@@ -542,6 +592,7 @@
 
                 // Obtain the cylinder inliers and coefficients
                 seg.segment (*fitInliers, *fitCoefficients);
+                pclFitInliers::refine(seg, distanceThreshold, maxRefinements, *fitInliers, *fitCoefficients);
 
             }
             break;
@@ -558,6 +609,13 @@
 
     // indices of the inliers in the input point cloud (pcl::Indices may have another index type than int)
     std::vector<int> inlierIndices(fitInliers->indices.begin(), fitInliers->indices.end());
+
+    if (!retval.containsError() && inliersObj)
+    {
+        *inliersObj = ito::DataObject(1, (int)inlierIndices.size(), ito::tInt32);
+        std::copy(inlierIndices.begin(), inlierIndices.end(), inliersObj->rowPtr<ito::int32>(0, 0));
+        inlierIndices.clear(); // the output 'inliers' stays empty
+    }
 
     if(!retval.containsError())
     {

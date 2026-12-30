@@ -95,6 +95,7 @@ if(ITOM_SDK_PCL_SUPPORT)
 
         set(PLUGIN_HEADERS
             ${CMAKE_CURRENT_SOURCE_DIR}/pclTools.h
+            ${CMAKE_CURRENT_SOURCE_DIR}/pclModelFitInliers.h
             ${CMAKE_CURRENT_SOURCE_DIR}/random_sample_corrected.h
             ${CMAKE_CURRENT_SOURCE_DIR}/pcl/filters/cylinder_clipper3D.h
             ${CMAKE_CURRENT_SOURCE_DIR}/xyzFormat.h
