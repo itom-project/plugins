@@ -8,6 +8,8 @@
 #include "dockWidgetUhl.h"
 
 #include <qmetatype.h>
+#include <qelapsedtimer.h>
+#include <atomic>
 
 //----------------------------------------------------------------------------------------------------------------------------------
 class UhlRegister : public ito::AddInActuator //, public DummyGrabberInterface
@@ -27,6 +29,12 @@ class UhlRegister : public ito::AddInActuator //, public DummyGrabberInterface
         const ito::RetVal showConfDialog(void);
         int hasConfDialog(void) { return 1; }; //!< indicates that this plugin has got a configuration dialog
 
+        // Jog (move as long as a button is pressed). These three methods are thread-safe and are directly called
+        // by the toolbox, since the thread of the plugin is busy during the movement.
+        int jogRequest(void); //!< a jog button has been pressed, returns the ID that has to be passed to the slot jog
+        void jogKeepAlive(const int id); //!< has to be called repeatedly while the button is pressed, else the axis stops
+        void jogRelease(void); //!< the button has been released, the axis stops
+
     private:
         unsigned char m_spitchx ; // spindle pitch X in 100nm
 //        m_spitchy     =   22,
@@ -41,6 +49,15 @@ class UhlRegister : public ito::AddInActuator //, public DummyGrabberInterface
         int m_inverse[3];
         int m_joyEnabled;
         int m_posrequestlisteners;
+
+        QElapsedTimer m_jogClock;
+        std::atomic<int> m_jogCounter; // ID of the latest jog request
+        std::atomic<int> m_jogHeld; // ID of the jog request whose button is pressed, 0: none
+        std::atomic<qint64> m_jogAlive; // time of the last sign of life of the toolbox in ms (m_jogClock)
+
+        bool jogWanted(const int id) const;
+        const ito::RetVal jogMove(const int axis, const int direction, const double speed, const int id);
+        const ito::RetVal jogStop(const int axis);
 
 //        char namesAxis[3][2]; // axis name as string
 //        double offset; // Coordinate of origin in steps
@@ -69,6 +86,8 @@ class UhlRegister : public ito::AddInActuator //, public DummyGrabberInterface
         static void doNotDelSharedPtr(char * /*ptr*/) {}; //workaround for deleter for QSharedPointer, such that the pointer is NOT deleted if shared-pointer's reference drops towards zero.
 
     signals:
+        //! a jog movement has ended. message is empty if it has been stopped by releasing the button
+        void jogFinished(int id, QString message);
 
         //void parametersChanged(QMap<QString, ito::Param> params);
 //        void PositioningStatusChanged(bool Running);
@@ -108,6 +127,9 @@ class UhlRegister : public ito::AddInActuator //, public DummyGrabberInterface
 
         //! Emits status and position if triggered. Used form the dockingwidget
         ito::RetVal requestStatusAndPosition(bool sendCurrentPos, bool sendTargetPos);
+
+        //! Moves one axis with the given speed in mm/s as long as the jog request id is held
+        void jog(int axis, int direction, double speed, int id);
 
     private slots:
         void dockWidgetVisibilityChanged(bool visible); //overwritten from AddInBase
