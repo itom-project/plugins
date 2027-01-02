@@ -1303,8 +1303,9 @@ ito::RetVal Ximea::setParam(QSharedPointer<ito::ParamBase> val, ItomSharedSemaph
         else if (QString::compare(key, "binning_type", Qt::CaseInsensitive) == 0)
         {
             int type = val->getVal<int>();
-            retValue += checkError(pxiSetParam(m_handle, XI_PRM_DOWNSAMPLING, &type, sizeof(int), xiTypeInteger), "set XI_PRM_DOWNSAMPLING", QString::number(type));
+            retValue += checkError(pxiSetParam(m_handle, XI_PRM_DOWNSAMPLING_TYPE, &type, sizeof(int), xiTypeInteger), "set XI_PRM_DOWNSAMPLING_TYPE", QString::number(type));
             retValue += readCameraIntParam(XI_PRM_DOWNSAMPLING_TYPE, "binning_type", false);
+            retValue += synchronizeCameraSettings(sBinning | sRoi | sExposure); //ranges depend on the type
         }
         else if (QString::compare(key, "bad_pixel", Qt::CaseInsensitive) == 0)
         {

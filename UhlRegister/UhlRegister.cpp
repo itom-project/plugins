@@ -38,6 +38,10 @@ enum uhlCmdReg {
 
 #define UHLDELAY 30
 
+#define JOGKEEPALIVE 500     // [ms] a jog movement stops if the toolbox did not give a sign of life for this time
+#define JOGMAXSECONDS 20     // [s] longest jog movement without pressing the button again
+#define JOGSTOPTIMEOUT 3000  // [ms] time the stage may take to come to a standstill
+
 enum uhlCmd {
     ABORT       =   'a',
     CALIBRATE   =   'c',
@@ -616,8 +620,11 @@ const ito::RetVal UhlRegister::UhlCheckAxisNumber(QVector<int> axis)
 
 //----------------------------------------------------------------------------------------------------------------------------------
 UhlRegister::UhlRegister() : AddInActuator(), m_spitchx(0), m_resolution(0), m_pSer(NULL), m_numAxis(0),
-    m_scale(0), m_stepperspeed(50), m_accel(50), m_async(0), m_posrequestlisteners(0)
+    m_scale(0), m_stepperspeed(50), m_accel(50), m_async(0), m_posrequestlisteners(0),
+    m_jogCounter(0), m_jogHeld(0), m_jogAlive(0)
 {
+    m_jogClock.start();
+
 //    qRegisterMetaType< QMap<QString,ito::tParam> >("QMap<QString,ito::tParam>");
 
     ito::Param paramVal("name", ito::ParamBase::String | ito::ParamBase::Readonly | ito::ParamBase::NoAutosave, "UhlRegister", NULL);
@@ -1728,6 +1735,224 @@ ito::RetVal UhlRegister::setPosRel(const QVector<int> axis, QVector<double> pos,
         waitCond->release();
     }*/
     return retval;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+int UhlRegister::jogRequest(void)
+{
+    const int id = ++m_jogCounter;
+    m_jogAlive = m_jogClock.elapsed();
+    m_jogHeld = id;
+    return id;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+void UhlRegister::jogKeepAlive(const int id)
+{
+    if (m_jogHeld == id)
+    {
+        m_jogAlive = m_jogClock.elapsed();
+    }
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+void UhlRegister::jogRelease(void)
+{
+    m_jogHeld = 0;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+bool UhlRegister::jogWanted(const int id) const
+{
+    return (m_jogHeld == id) && (m_jogClock.elapsed() - m_jogAlive < JOGKEEPALIVE);
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+// aborts the movement and waits until the position of the axis does not change any more
+const ito::RetVal UhlRegister::jogStop(const int axis)
+{
+    ito::RetVal retval = ito::retOk;
+    const char abortCmd = ABORT; // not command 'a' ("U\007a"), but only 'a'
+    long lastPos = 0;
+    long pos = 0;
+    bool lastValid = false;
+    QElapsedTimer timer;
+    QElapsedTimer sinceAbort;
+
+    timer.start();
+    sinceAbort.start();
+    retval += m_pSer->setVal(&abortCmd, 1);
+
+    while (timer.elapsed() < JOGSTOPTIMEOUT)
+    {
+        Sleep(UHLDELAY);
+        setAlive();
+        DummyRead(); // the controller may send its status after the stop
+
+        if (UhlReadRegL(XABSPOS + READ + axis, &pos).containsError())
+        {
+            lastValid = false;
+        }
+        else if (lastValid && pos == lastPos)
+        {
+            return retval;
+        }
+        else
+        {
+            lastValid = true;
+            lastPos = pos;
+        }
+
+        if (sinceAbort.elapsed() > 500)
+        {
+            retval += m_pSer->setVal(&abortCmd, 1);
+            sinceAbort.restart();
+        }
+    }
+
+    retval += ito::RetVal(ito::retError, 0, tr("The stage did not confirm the stop!").toLatin1().data());
+    return retval;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+// The controller has no command for an endless movement. The axis is therefore sent to a far target
+// (at most JOGMAXSECONDS away) and the movement is aborted as soon as the button is released.
+// The event loop is not processed here, such that no other command can disturb the communication.
+const ito::RetVal UhlRegister::jogMove(const int axis, const int direction, const double speed, const int id)
+{
+    ito::RetVal retval = ito::retOk;
+    char buf[50];
+    long startPos = 0;
+    const QVector<int> axes(1, axis);
+
+    DummyRead(); // clear the buffer, an old warning is not relevant
+    retval += UhlJoystickOff();
+
+    // revolution speed in .1 rps
+    const long maxSpeed = (long)m_params["speed"].getMax();
+    const long revSpeed = qBound(1L, (long)qRound(speed * m_scale / SPITCH * 10.0), maxSpeed);
+    const long distance = (long)(revSpeed / 10.0 * SPITCH * JOGMAXSECONDS);
+
+    retval += UhlWriteRegL(REVSPEED, revSpeed);
+    Sleep(UHLDELAY);
+    DummyRead();
+    retval += UhlReadRegL(XABSPOS + READ + axis, &startPos);
+
+    // an absolute target is used, since it can not be executed twice by a further START command
+    retval += UhlWriteRegB(COMMAND, GOABSINTCLK);
+    Sleep(UHLDELAY);
+    retval += UhlWriteRegL(XPOS + axis, startPos + (direction < 0 ? -distance : distance) * m_inverse[axis]);
+    Sleep(UHLDELAY);
+    retval += UhlWriteRegL(MASK, 1 << axis);
+
+    // the button may already have been released during the preparation
+    if (!retval.containsError() && jogWanted(id))
+    {
+        QElapsedTimer timer;
+        bool done = false;
+
+        resetInterrupt();
+        setStatus(axes, ito::actuatorMoving, ito::actStatusMask);
+        sendStatusUpdate(true);
+        timer.start();
+        retval += UhlWriteReg(START);
+
+        while (!done)
+        {
+            memset(buf, 0, sizeof(buf));
+            const ito::RetVal readRet = UhlReadString(buf, 6);
+
+            if (strlen(buf) == 5) // status of all axes: the movement ended without abort
+            {
+                done = true;
+                if (buf[axis] == 'A' || buf[axis] == 'D')
+                {
+                    retval += ito::RetVal(ito::retWarning, 0, tr("End switch reached").toLatin1().data());
+                }
+                else if (buf[axis] != '@')
+                {
+                    retval += ito::RetVal(ito::retError, 0, tr("Undefined answer in serial port buffer").toLatin1().data());
+                    retval += jogStop(axis);
+                }
+            }
+            else if (retval.containsError() || readRet.containsError() || strlen(buf) > 0)
+            {
+                done = true;
+                retval += readRet;
+                retval += ito::RetVal(ito::retError, 0, tr("Undefined answer in serial port buffer").toLatin1().data());
+                retval += jogStop(axis);
+            }
+            else if (!jogWanted(id) || isInterrupted() || timer.elapsed() > (JOGMAXSECONDS + 5) * 1000)
+            {
+                done = true;
+                retval += jogStop(axis);
+            }
+            else
+            {
+                setAlive();
+                Sleep(5);
+            }
+        }
+
+        replaceStatus(axes, ito::actuatorMoving, retval.containsError() ? ito::actuatorInterrupted : ito::actuatorAtTarget);
+    }
+
+    // restore the state before the jog. The required positions are set to the current ones before any further START command.
+    DummyRead();
+    retval += UhlAxisSync();
+    retval += UhlWriteRegL(REVSPEED, m_stepperspeed);
+    Sleep(UHLDELAY);
+    DummyRead();
+    retval += UhlWriteRegL(MASK, 7);
+    Sleep(UHLDELAY);
+    DummyRead();
+    retval += UhlJoystickOn();
+
+    QSharedPointer<double> pos(new double);
+    for (int i = 0; i < m_numAxis; i++)
+    {
+        const ito::RetVal posRet = getPos(i, pos, NULL);
+        if (!posRet.containsError() && i == axis)
+        {
+            m_targetPos[i] = *pos;
+        }
+        retval += posRet;
+    }
+    sendStatusUpdate(false);
+    sendTargetUpdate();
+
+    return retval;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
+void UhlRegister::jog(int axis, int direction, double speed, int id)
+{
+    QString message;
+
+    if (jogWanted(id))
+    {
+        ito::RetVal retval = ito::retOk;
+
+        if (UhlCheckAxisNumber(axis).containsError())
+        {
+            retval += ito::RetVal(ito::retError, 0, tr("Axis not exist").toLatin1().data());
+        }
+        else if (isMotorMoving())
+        {
+            retval += ito::RetVal(ito::retError, 0, tr("Any motor axis is already moving").toLatin1().data());
+        }
+        else
+        {
+            retval += jogMove(axis, direction, speed, id);
+        }
+
+        if (retval.containsWarningOrError())
+        {
+            message = retval.hasErrorMessage() ? QString::fromLatin1(retval.errorMessage()) : tr("Error while execution");
+        }
+    }
+
+    emit jogFinished(id, message);
 }
 
 //----------------------------------------------------------------------------------------------------------------------------------

@@ -147,12 +147,6 @@ if(PLUGIN_dispWindow)
     add_subdirectory(dispWindow)
 endif(PLUGIN_dispWindow)
 
-# dslrRemote
-itom_plugin_option(PLUGIN_DslrRemote)
-if(PLUGIN_DslrRemote)
-    add_subdirectory(DslrRemote)
-endif(PLUGIN_DslrRemote)
-
 # dslrRemote2
 itom_plugin_option(PLUGIN_DslrRemote2)
 if(PLUGIN_DslrRemote2)

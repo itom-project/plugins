@@ -87,6 +87,20 @@ bool PclTools::checkFitNormals(const int &fitObj)
 }
 
 //------------------------------------------------------------------------------------------------------------------------------
+//! optional parameters of all fits for the definition of the inliers, they are read by name in pclFitModelGeneric
+static void appendInlierParams(QVector<ito::Param> *paramsOpt, bool modelsWithNormals)
+{
+    if (modelsWithNormals)
+    {
+        paramsOpt->append(ito::Param("inlierCriterion", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 0, PclTools::tr("definition of the inliers of cylinders and cones. 0: sum of distance and normal angle as defined by PCL, see normalDistanceWeight, 1: separate limits, a point is an inlier if its distance is smaller than distanceThreshold and the angle between the normals is not larger than maxNormalAngleDeg (normalDistanceWeight is ignored) [default: 0]").toLatin1().data()));
+        paramsOpt->append(ito::Param("maxNormalAngleDeg", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 90.0, 90.0, PclTools::tr("only for inlierCriterion 1: maximum angle in degrees between the normal of the point and the normal of the model. 90: the normals are not considered [default: 90]").toLatin1().data()));
+    }
+
+    paramsOpt->append(ito::Param("maxRefinements", ito::ParamBase::Int | ito::ParamBase::In, 0, 1000, 0, PclTools::tr("if > 0: the least-squares fit to the inliers and the selection of the inliers are repeated until the inliers do not change any longer, at most this number of times. If the radius or angle limits are exceeded, the last valid result is returned. 0: no repetition, see optimizeParameters [default: 0]").toLatin1().data()));
+    paramsOpt->append(ito::Param("inliersObj", ito::ParamBase::DObjPtr | ito::ParamBase::In | ito::ParamBase::Out, NULL, PclTools::tr("data object for the indices of the inliers (1 x N, int32), recommended for large point clouds. If it is given, the output 'inliers' is an empty tuple. If it is omitted, the indices are returned as tuple in 'inliers'").toLatin1().data()));
+}
+
+//------------------------------------------------------------------------------------------------------------------------------
 const QString PclTools::pclFitModelDOC = QObject::tr("fits a geometric model to the given input point cloud using a RANSAC based approach. \n\
 \n\
 The method used for this fit is from the sample consensus module of point cloud library. \n\
@@ -177,15 +191,16 @@ Models with * need an input cloud where normal vectors are defined.");
 
     paramsOpt->append(ito::Param("axis", ito::ParamBase::DoubleArray | ito::ParamBase::In, NULL, tr("(normal-)axis to fit to [x, y, z]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxAngle", ito::ParamBase::Double | ito::ParamBase::In, 0.0, M_PI, M_PI, tr("maximum divergence between (normal-)axis and model orientation in radiant").toLatin1().data()));
-    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("Set the relative weight (between 0 and 1) to give to the angular distance (0 to pi/2) between point normals and the plane normal [default: 0.1]").toLatin1().data()));
+    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("weight w (0 to 1) of the normals in the inlier definition of PCL, only considered for cylinders and cones: (1-w) * distance + w * angle between the normals in rad < distanceThreshold. This adds a length and an angle, its meaning depends on the unit of the coordinates. [default: 0.1]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxIterations", ito::ParamBase::Int | ito::ParamBase::In, 1, 1000000, 10000, tr("maximum number of RANSAC iterations [default: 10000]").toLatin1().data()));
-    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("distanceThreshold of pcl [default: 0.05]").toLatin1().data()));
+    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("a point is an inlier if its distance from the model is smaller than this value, in the unit of the coordinates (cylinder and cone: see also normalDistanceWeight or inlierCriterion) [default: 0.05]").toLatin1().data()));
     paramsOpt->append(ito::Param("optimizeParameters", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 0, tr("if 1: A nonlinear optimization over all 7 parameters is applied (Careful: radius may exceed the given boundaries and then the resulting, considered indices become empty.)").toLatin1().data()));
-    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. [default: 0.99]").toLatin1().data()));
+    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. PCL stops as soon as this is reached, with many inliers already after a few iterations, such that the result varies from call to call. 1.0: all iterations (maxIterations) are run. [default: 0.99]").toLatin1().data()));
+    appendInlierParams(paramsOpt, true);
 
     paramsOut->clear();
     paramsOut->append(ito::Param("coefficientsModel", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("Vector with the model coefficients according to model definition.").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array. This tuple is empty if the data object inliersObj is given, which then contains the indices.").toLatin1().data()));
     return retval;
 }
 
@@ -397,17 +412,18 @@ const QString PclTools::pclFitCylinderDOC = QObject::tr("fits a cylindrical mode
     paramsMand->append(ito::Param("radiusLimits", ito::ParamBase::DoubleArray | ito::ParamBase::In, NULL, tr("radius limits [min, max]").toLatin1().data()));
 
     paramsOpt->clear();
-    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("Set the relative weight (between 0 and 1) to give to the angular distance (0 to pi/2) between point normals and the plane normal [default: 0.1]").toLatin1().data()));
+    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("weight w (0 to 1) of the normals in the inlier definition of PCL, only considered for cylinders and cones: (1-w) * distance + w * angle between the normals in rad < distanceThreshold. This adds a length and an angle, its meaning depends on the unit of the coordinates. [default: 0.1]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxIterations", ito::ParamBase::Int | ito::ParamBase::In, 1, 1000000, 10000, tr("maximum number of RANSAC iterations [default: 10000]").toLatin1().data()));
-    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("distanceThreshold of pcl [default: 0.05]").toLatin1().data()));
+    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("a point is an inlier if its distance from the model is smaller than this value, in the unit of the coordinates (cylinder and cone: see also normalDistanceWeight or inlierCriterion) [default: 0.05]").toLatin1().data()));
     paramsOpt->append(ito::Param("optimizeParameters", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 0, tr("if 1: nonlinear optimization over al 7 parameters is run (Careful: radius may exceed the given boundaries and then the resulting, considered indices become empty.)").toLatin1().data()));
-    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. [default: 0.99]").toLatin1().data()));
+    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. PCL stops as soon as this is reached, with many inliers already after a few iterations, such that the result varies from call to call. 1.0: all iterations (maxIterations) are run. [default: 0.99]").toLatin1().data()));
+    appendInlierParams(paramsOpt, true);
 
     paramsOut->clear();
     paramsOut->append(ito::Param("point", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("point on axis of symmetry of cylinder").toLatin1().data()));
     paramsOut->append(ito::Param("orientationVector", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("axis of symmetry of cylinder").toLatin1().data()));
     paramsOut->append(ito::Param("radius", ito::ParamBase::Double | ito::ParamBase::Out, NULL, tr("fitted radius of cylinder").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array. This tuple is empty if the data object inliersObj is given, which then contains the indices.").toLatin1().data()));
     return retval;
 }
 
@@ -436,16 +452,17 @@ const QString PclTools::pclFitSphereDOC = QObject::tr("fits a spherical model to
     paramsMand->append(ito::Param("radiusLimits", ito::ParamBase::DoubleArray | ito::ParamBase::In, NULL, tr("radius limits [min, max]").toLatin1().data()));
 
     paramsOpt->clear();
-    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("Set the relative weight (between 0 and 1) to give to the angular distance (0 to pi/2) between point normals and the plane normal [default: 0.1]").toLatin1().data()));
+    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("weight w (0 to 1) of the normals in the inlier definition of PCL, only considered for cylinders and cones: (1-w) * distance + w * angle between the normals in rad < distanceThreshold. This adds a length and an angle, its meaning depends on the unit of the coordinates. [default: 0.1]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxIterations", ito::ParamBase::Int | ito::ParamBase::In, 1, 1000000, 10000, tr("maximum number of RANSAC iterations [default: 10000]").toLatin1().data()));
-    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("distanceThreshold of pcl [default: 0.05]").toLatin1().data()));
+    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("a point is an inlier if its distance from the model is smaller than this value, in the unit of the coordinates (cylinder and cone: see also normalDistanceWeight or inlierCriterion) [default: 0.05]").toLatin1().data()));
     paramsOpt->append(ito::Param("optimizeParameters", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 0, tr("if 1: nonlinear optimization over al 7 parameters is run (Careful: radius may exceed the given boundaries and then the resulting, considered indices become empty.)").toLatin1().data()));
-    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. [default: 0.99]").toLatin1().data()));
+    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. PCL stops as soon as this is reached, with many inliers already after a few iterations, such that the result varies from call to call. 1.0: all iterations (maxIterations) are run. [default: 0.99]").toLatin1().data()));
+    appendInlierParams(paramsOpt, false);
 
     paramsOut->clear();
     paramsOut->append(ito::Param("point", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting center point of spehre").toLatin1().data()));
     paramsOut->append(ito::Param("radius", ito::ParamBase::Double | ito::ParamBase::Out, NULL, tr("resulting fitted radius of sphere").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array. This tuple is empty if the data object inliersObj is given, which then contains the indices.").toLatin1().data()));
     return retval;
 }
 
@@ -474,16 +491,17 @@ const QString PclTools::pclFitCircle2DDOC = QObject::tr("fits a planar circle mo
     paramsMand->append(ito::Param("radiusLimits", ito::ParamBase::DoubleArray | ito::ParamBase::In, NULL, tr("radius limits [min, max]").toLatin1().data()));
 
     paramsOpt->clear();
-    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("Set the relative weight (between 0 and 1) to give to the angular distance (0 to pi/2) between point normals and the plane normal [default: 0.1]").toLatin1().data()));
+    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("weight w (0 to 1) of the normals in the inlier definition of PCL, only considered for cylinders and cones: (1-w) * distance + w * angle between the normals in rad < distanceThreshold. This adds a length and an angle, its meaning depends on the unit of the coordinates. [default: 0.1]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxIterations", ito::ParamBase::Int | ito::ParamBase::In, 1, 1000000, 10000, tr("maximum number of RANSAC iterations [default: 10000]").toLatin1().data()));
-    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("distanceThreshold of pcl [default: 0.05]").toLatin1().data()));
+    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("a point is an inlier if its distance from the model is smaller than this value, in the unit of the coordinates (cylinder and cone: see also normalDistanceWeight or inlierCriterion) [default: 0.05]").toLatin1().data()));
     paramsOpt->append(ito::Param("optimizeParameters", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 0, tr("if 1: nonlinear optimization over all parameters is run (Careful: radius may exceed the given boundaries and then the resulting, considered indices become empty.)").toLatin1().data()));
-    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. [default: 0.99]").toLatin1().data()));
+    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. PCL stops as soon as this is reached, with many inliers already after a few iterations, such that the result varies from call to call. 1.0: all iterations (maxIterations) are run. [default: 0.99]").toLatin1().data()));
+    appendInlierParams(paramsOpt, false);
 
     paramsOut->clear();
     paramsOut->append(ito::Param("point", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting center point (xy) of circle").toLatin1().data()));
     paramsOut->append(ito::Param("radius", ito::ParamBase::Double | ito::ParamBase::Out, NULL, tr("resulting fitted radius of circle").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array. This tuple is empty if the data object inliersObj is given, which then contains the indices.").toLatin1().data()));
     return retval;
 }
 
@@ -516,17 +534,18 @@ const QString PclTools::pclFitCircle3DDOC = QObject::tr("fits a 3D-circle model 
     paramsOpt->append(ito::Param("axis", ito::ParamBase::DoubleArray | ito::ParamBase::In, NULL, tr("(normal-)axis to fit to [x, y, z]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxAngle", ito::ParamBase::Double | ito::ParamBase::In, 0.0, M_PI, M_PI, tr("maximum divergence between (normal-)axis and model orientation in radiant").toLatin1().data()));
 #endif
-    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("Set the relative weight (between 0 and 1) to give to the angular distance (0 to pi/2) between point normals and the plane normal [default: 0.1]").toLatin1().data()));
+    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("weight w (0 to 1) of the normals in the inlier definition of PCL, only considered for cylinders and cones: (1-w) * distance + w * angle between the normals in rad < distanceThreshold. This adds a length and an angle, its meaning depends on the unit of the coordinates. [default: 0.1]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxIterations", ito::ParamBase::Int | ito::ParamBase::In, 1, 1000000, 10000, tr("maximum number of RANSAC iterations [default: 10000]").toLatin1().data()));
-    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("distanceThreshold of pcl [default: 0.05]").toLatin1().data()));
+    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("a point is an inlier if its distance from the model is smaller than this value, in the unit of the coordinates (cylinder and cone: see also normalDistanceWeight or inlierCriterion) [default: 0.05]").toLatin1().data()));
     paramsOpt->append(ito::Param("optimizeParameters", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 0, tr("if 1: nonlinear optimization over all parameters is run (Careful: radius may exceed the given boundaries and then the resulting, considered indices become empty.)").toLatin1().data()));
-    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. [default: 0.99]").toLatin1().data()));
+    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. PCL stops as soon as this is reached, with many inliers already after a few iterations, such that the result varies from call to call. 1.0: all iterations (maxIterations) are run. [default: 0.99]").toLatin1().data()));
+    appendInlierParams(paramsOpt, false);
 
     paramsOut->clear();
     paramsOut->append(ito::Param("point", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting center point of the circle").toLatin1().data()));
     paramsOut->append(ito::Param("orientationVector", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting normal vector").toLatin1().data()));
     paramsOut->append(ito::Param("radius", ito::ParamBase::Double | ito::ParamBase::Out, NULL, tr("resulting fitted radius of the circle").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array. This tuple is empty if the data object inliersObj is given, which then contains the indices.").toLatin1().data()));
 
     return retval;
 }
@@ -559,16 +578,17 @@ const QString PclTools::pclFitPlaneDOC = QObject::tr("fits a plane model to the 
     paramsOpt->append(ito::Param("axis", ito::ParamBase::DoubleArray | ito::ParamBase::In, NULL, tr("(normal-)axis to fit to [x, y, z]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxAngle", ito::ParamBase::Double | ito::ParamBase::In, 0.0, M_PI, M_PI, tr("maximum divergence between (normal-)axis and model orientation in radiant").toLatin1().data()));
 #endif
-    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("Set the relative weight (between 0 and 1) to give to the angular distance (0 to pi/2) between point normals and the plane normal [default: 0.1]").toLatin1().data()));
+    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("weight w (0 to 1) of the normals in the inlier definition of PCL, only considered for cylinders and cones: (1-w) * distance + w * angle between the normals in rad < distanceThreshold. This adds a length and an angle, its meaning depends on the unit of the coordinates. [default: 0.1]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxIterations", ito::ParamBase::Int | ito::ParamBase::In, 1, 1000000, 10000, tr("maximum number of RANSAC iterations [default: 10000]").toLatin1().data()));
-    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("distanceThreshold of pcl [default: 0.05]").toLatin1().data()));
+    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("a point is an inlier if its distance from the model is smaller than this value, in the unit of the coordinates (cylinder and cone: see also normalDistanceWeight or inlierCriterion) [default: 0.05]").toLatin1().data()));
     paramsOpt->append(ito::Param("optimizeParameters", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 0, tr("if 1: nonlinear optimization over all parameters is run (Careful: radius may exceed the given boundaries and then the resulting, considered indices become empty.)").toLatin1().data()));
-    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. [default: 0.99]").toLatin1().data()));
+    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. PCL stops as soon as this is reached, with many inliers already after a few iterations, such that the result varies from call to call. 1.0: all iterations (maxIterations) are run. [default: 0.99]").toLatin1().data()));
+    appendInlierParams(paramsOpt, false);
 
     paramsOut->clear();
     paramsOut->append(ito::Param("orientationVector", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting normal vector").toLatin1().data()));
     paramsOut->append(ito::Param("value", ito::ParamBase::Double | ito::ParamBase::Out, NULL, tr("resulting last value of Hesse Form").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array. This tuple is empty if the data object inliersObj is given, which then contains the indices.").toLatin1().data()));
 
     return retval;
 }
@@ -601,16 +621,17 @@ const QString PclTools::pclFitLineDOC = QObject::tr("fits a line model to the gi
     paramsOpt->append(ito::Param("axis", ito::ParamBase::DoubleArray | ito::ParamBase::In, NULL, tr("axis to fit to [x, y, z]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxAngle", ito::ParamBase::Double | ito::ParamBase::In, 0.0, M_PI, M_PI, tr("maximum divergence between (normal-)axis and model orientation in radiant").toLatin1().data()));
 #endif
-    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("Set the relative weight (between 0 and 1) to give to the angular distance (0 to pi/2) between point normals and the plane normal [default: 0.1]").toLatin1().data()));
+    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("weight w (0 to 1) of the normals in the inlier definition of PCL, only considered for cylinders and cones: (1-w) * distance + w * angle between the normals in rad < distanceThreshold. This adds a length and an angle, its meaning depends on the unit of the coordinates. [default: 0.1]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxIterations", ito::ParamBase::Int | ito::ParamBase::In, 1, 1000000, 10000, tr("maximum number of RANSAC iterations [default: 10000]").toLatin1().data()));
-    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("distanceThreshold of pcl [default: 0.05]").toLatin1().data()));
+    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("a point is an inlier if its distance from the model is smaller than this value, in the unit of the coordinates (cylinder and cone: see also normalDistanceWeight or inlierCriterion) [default: 0.05]").toLatin1().data()));
     paramsOpt->append(ito::Param("optimizeParameters", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 0, tr("if 1: nonlinear optimization over all parameters is run (Careful: radius may exceed the given boundaries and then the resulting, considered indices become empty.)").toLatin1().data()));
-    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. [default: 0.99]").toLatin1().data()));
+    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. PCL stops as soon as this is reached, with many inliers already after a few iterations, such that the result varies from call to call. 1.0: all iterations (maxIterations) are run. [default: 0.99]").toLatin1().data()));
+    appendInlierParams(paramsOpt, false);
 
     paramsOut->clear();
     paramsOut->append(ito::Param("point", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting point on the line").toLatin1().data()));
     paramsOut->append(ito::Param("orientationVector", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting orientation vector").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array. This tuple is empty if the data object inliersObj is given, which then contains the indices.").toLatin1().data()));
 
     return retval;
 }
@@ -644,17 +665,18 @@ const QString PclTools::pclFitConeDOC = QObject::tr("fits a conical model to the
     paramsOpt->append(ito::Param("axis", ito::ParamBase::DoubleArray | ito::ParamBase::In, NULL, tr("axis to fit to [x, y, z]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxAngle", ito::ParamBase::Double | ito::ParamBase::In, 0.0, M_PI, M_PI, tr("maximum divergence between (normal-)axis and model orientation in radiant").toLatin1().data()));
 #endif
-    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("Set the relative weight (between 0 and 1) to give to the angular distance (0 to pi/2) between point normals and the plane normal [default: 0.1]").toLatin1().data()));
+    paramsOpt->append(ito::Param("normalDistanceWeight", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.1, tr("weight w (0 to 1) of the normals in the inlier definition of PCL, only considered for cylinders and cones: (1-w) * distance + w * angle between the normals in rad < distanceThreshold. This adds a length and an angle, its meaning depends on the unit of the coordinates. [default: 0.1]").toLatin1().data()));
     paramsOpt->append(ito::Param("maxIterations", ito::ParamBase::Int | ito::ParamBase::In, 1, 1000000, 10000, tr("maximum number of RANSAC iterations [default: 10000]").toLatin1().data()));
-    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("distanceThreshold of pcl [default: 0.05]").toLatin1().data()));
+    paramsOpt->append(ito::Param("distanceThreshold", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1000000.0, 0.05, tr("a point is an inlier if its distance from the model is smaller than this value, in the unit of the coordinates (cylinder and cone: see also normalDistanceWeight or inlierCriterion) [default: 0.05]").toLatin1().data()));
     paramsOpt->append(ito::Param("optimizeParameters", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 0, tr("if 1: nonlinear optimization over all parameters is run (Careful: radius may exceed the given boundaries and then the resulting, considered indices become empty.)").toLatin1().data()));
-    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. [default: 0.99]").toLatin1().data()));
+    paramsOpt->append(ito::Param("probability", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 1.0, 0.99, tr("the probability of choosing at least one sample free from outliers. PCL stops as soon as this is reached, with many inliers already after a few iterations, such that the result varies from call to call. 1.0: all iterations (maxIterations) are run. [default: 0.99]").toLatin1().data()));
+    appendInlierParams(paramsOpt, true);
 
     paramsOut->clear();
     paramsOut->append(ito::Param("point", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting point on the line").toLatin1().data()));
     paramsOut->append(ito::Param("orientationVector", ito::ParamBase::DoubleArray | ito::ParamBase::Out, NULL, tr("resulting orientation vector").toLatin1().data()));
     paramsOut->append(ito::Param("openingAgle", ito::ParamBase::Double | ito::ParamBase::Out, NULL, tr("resulting opening angle in radiant").toLatin1().data()));
-    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array.").toLatin1().data()));
+    paramsOut->append(ito::Param("inliers", ito::ParamBase::IntArray | ito::ParamBase::Out, NULL, tr("indices of the points of the input point cloud that are inliers of the fitted model (due to RANSAC principle). The number of inliers is the length of this array. This tuple is empty if the data object inliersObj is given, which then contains the indices.").toLatin1().data()));
 
     return retval;
 }

@@ -6,23 +6,23 @@ Copyright (C) 2017, Universidade Federal de Alagoas (UFAL), Brazil
 This file is part of a plugin for the measurement software itom.
 
 This itom-plugin is free software; you can redistribute it and/or modify it
-under the terms of the GNU Library General Public Licence as published by
-the Free Software Foundation; either version 2 of the Licence, or (at
+under the terms of the GNU General Public Licence as published by
+the Free Software Foundation; either version 3 of the Licence, or (at
 your option) any later version.
 
 itom and its plugins are distributed in the hope that it will be useful, but
 WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Library
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
 General Public Licence for more details.
 
-You should have received a copy of the GNU Library General Public License
-along with itom. If not, see <http://www.gnu.org/licenses/>.
+You should have received a copy of the GNU General Public License
+along with this plugin (file COPYING). If not, see <http://www.gnu.org/licenses/>.
 *********************************************************************** */
 
 #ifndef PTPCAM_H
 #define PTPCAM_H
 
-#include "libptp2-1.2.0/src/ptp.h"
+#include "libptp2/ptp.h"
 #include "libusb.h"
 #include <qvector.h>
 #include <qmap.h>
@@ -65,6 +65,7 @@ public:
     ito::RetVal delete_all_files(int portnum, short force);
     ito::RetVal save_object(PTPParams *params, uint32_t handle, char* filename, PTPObjectInfo oi, int overwrite);
     ito::RetVal get_save_object(PTPParams *params, uint32_t handle, char* filename, int overwrite);
+    ito::RetVal get_filetype(int portnum, short force, uint32_t handle, uint32_t &ftype);
     ito::RetVal get_file(int portnum, short force, uint32_t handle, char* filename, int overwrite);
     ito::RetVal get_filehandlebyname(int portnum, short force, char *camfilename, uint32_t &fhandle, uint32_t &type, DslrRemote *parentHandle);
     ito::RetVal get_all_files(int portnum, short force, int overwrite);

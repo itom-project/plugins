@@ -5,18 +5,22 @@ Copyright (C) 2017, Universidade Federal de Alagoas (UFAL), Brazil
 
 This file is part of a plugin for the measurement software itom.
 
+It contains code of ptpcam.c of libptp2 (https://github.com/emsi/libptp2),
+Copyright (C) 2001-2005 Mariusz Woloszyn, licensed under the GNU General
+Public License, version 2 or later.
+
 This itom-plugin is free software; you can redistribute it and/or modify it
-under the terms of the GNU Library General Public Licence as published by
-the Free Software Foundation; either version 2 of the Licence, or (at
+under the terms of the GNU General Public Licence as published by
+the Free Software Foundation; either version 3 of the Licence, or (at
 your option) any later version.
 
 itom and its plugins are distributed in the hope that it will be useful, but
 WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Library
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
 General Public Licence for more details.
 
-You should have received a copy of the GNU Library General Public License
-along with itom. If not, see <http://www.gnu.org/licenses/>.
+You should have received a copy of the GNU General Public License
+along with this plugin (file COPYING). If not, see <http://www.gnu.org/licenses/>.
 *********************************************************************** */
 #include "common/retVal.h"
 #include "DslrRemote2.h"
@@ -643,13 +647,13 @@ ito::RetVal PtpCam::show_info(int portnum, short force, QString &info)
     if (retval.containsError())
         return retval;
 
-    info.append("Model: %1\n").arg(params.deviceinfo.Model);
-    info.append("  Manufacturer: %1\n").arg(params.deviceinfo.Manufacturer);
-    info.append("  Serial Number: %1\n").arg(params.deviceinfo.SerialNumber);
-    info.append("  Device Version: %1\n").arg(params.deviceinfo.DeviceVersion);
-    info.append("  Extension ID: 0x%1\n").arg(params.deviceinfo.VendorExtensionID);
-    info.append("  Extension Description: %1\n").arg(params.deviceinfo.VendorExtensionDesc);
-    info.append("  Extension Version: %1\n").arg(params.deviceinfo.VendorExtensionVersion);
+    info.append(QString("Model: %1\n").arg(params.deviceinfo.Model));
+    info.append(QString("  Manufacturer: %1\n").arg(params.deviceinfo.Manufacturer));
+    info.append(QString("  Serial Number: %1\n").arg(params.deviceinfo.SerialNumber));
+    info.append(QString("  Device Version: %1\n").arg(params.deviceinfo.DeviceVersion));
+    info.append(QString("  Extension ID: 0x%1\n").arg(params.deviceinfo.VendorExtensionID, 8, 16, QChar('0')));
+    info.append(QString("  Extension Description: %1\n").arg(params.deviceinfo.VendorExtensionDesc));
+    info.append(QString("  Extension Version: %1\n").arg(params.deviceinfo.VendorExtensionVersion));
     // printf("Model: %s\n", params.deviceinfo.Model);
     // printf("  manufacturer: %s\n", params.deviceinfo.Manufacturer);
     // printf("  serial number: '%s'\n", params.deviceinfo.SerialNumber);
@@ -1745,6 +1749,31 @@ ito::RetVal PtpCam::get_filehandlebyname(int portnum, short force, char *camfile
 }
 
 //----------------------------------------------------------------------------------------------------------------------------------
+ito::RetVal PtpCam::get_filetype(int portnum, short force, uint32_t handle, uint32_t &ftype)
+{
+    ito::RetVal retval;
+    PTPParams params;
+    PTP_USB ptp_usb;
+    PTPObjectInfo oi;
+
+    ftype = 0;
+
+    retval += open_camera(portnum, force, &ptp_usb, &params, &m_pdev);
+    if (retval.containsError())
+        return retval;
+
+    if (ptp_getobjectinfo(&params, handle, &oi) == PTP_RC_OK)
+        ftype = oi.ObjectFormat;
+    else
+        retval += ito::RetVal(ito::retError, 0, QObject::tr("Could not get object info").toLatin1().data());
+
+    retval += close_camera(&ptp_usb, &params, m_pdev);
+    m_pdev = NULL;
+
+    return retval;
+}
+
+//----------------------------------------------------------------------------------------------------------------------------------
 ito::RetVal PtpCam::get_file(int portnum, short force, uint32_t handle, char* filename, int overwrite)
 {
     ito::RetVal retval;
@@ -2065,11 +2094,18 @@ ito::RetVal PtpCam::set_property(PTPParams* params, uint16_t property, const cha
             val = (void *)value;
     }
 
-    if (ptp_setdevicepropvalue(params, property, val, datatype))
+    uint16_t result = ptp_setdevicepropvalue(params, property, val, datatype);
+    if (result != PTP_RC_OK)
     {
+        ptp_perror(params, result);
         retval += ito::RetVal(ito::retError, 0, QObject::tr("error setting property").toLatin1().data());
     }
-    free(val);
+
+    // for strings, val points to the value of the caller, which must not be freed here
+    if (datatype != PTP_DTC_STR)
+    {
+        free(val);
+    }
 
     return retval;
 }
@@ -2217,7 +2253,6 @@ ito::RetVal PtpCam::getset_property_internal(PTPParams* params, uint16_t propert
     }
     else
     {
-        uint16_t r;
         propdesc = ptp_prop_getdesc(params, &dpd, NULL);
 /*
         printf("'%s' is set to: ", propname == NULL ? "UNKNOWN" : propname);
@@ -2249,7 +2284,6 @@ ito::RetVal PtpCam::getset_property_internal(PTPParams* params, uint16_t propert
             // printf("FAILED!!!\n");
             fflush(NULL);
             retval += ito::RetVal(ito::retError, 0, QObject::tr("FAILED!!!").toLatin1().data());
-            ptp_perror(params, r);
         }
 //        else
 //            printf("succeeded.\n");

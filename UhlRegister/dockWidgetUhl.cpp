@@ -1,10 +1,17 @@
 #include "dockWidgetUhl.h"
+#include "UhlRegister.h"
 #include "common/addInInterface.h"
 
+#include <qabstractbutton.h>
+#include <qguiapplication.h>
 #include <qmessagebox.h>
 
 //-------------------------------------------------------------------------------------------------------------------------------------------------
-DockWidgetUhl::DockWidgetUhl(int uniqueID, ito::AddInActuator *actuator) : m_pUhlMotor(actuator)
+DockWidgetUhl::DockWidgetUhl(int uniqueID, ito::AddInActuator *actuator) :
+    m_pUhlMotor(actuator),
+    m_pUhlJog(qobject_cast<UhlRegister*>(actuator)),
+    m_pJogButton(NULL),
+    m_jogId(0)
 {
     ui.setupUi(this);
 
@@ -13,6 +20,39 @@ DockWidgetUhl::DockWidgetUhl(int uniqueID, ito::AddInActuator *actuator) : m_pUh
     enableWidget(true);
 
     ui.pushButton_stop->setEnabled(false);
+
+    //jog: the buttons move the axis as long as they are pressed
+    struct JogButton
+    {
+        QAbstractButton *button;
+        int axis;
+        int direction;
+    };
+    const JogButton jogButtons[] = {
+        { ui.pushButton_xp, 0, 1 },
+        { ui.pushButton_xm, 0, -1 },
+        { ui.pushButton_yp, 1, 1 },
+        { ui.pushButton_ym, 1, -1 },
+        { ui.pushButton_up, 2, 1 },
+        { ui.pushButton_down, 2, -1 }
+    };
+    for (const JogButton &b : jogButtons)
+    {
+        connect(b.button, &QAbstractButton::pressed, this, [this, b]() { startJog(b.button, b.axis, b.direction); });
+        connect(b.button, &QAbstractButton::released, this, [this]() { stopJog(); });
+    }
+
+    ui.spinJogSpeed->setEnabled(ui.checkBox_jog->isChecked());
+    connect(ui.checkBox_jog, &QCheckBox::toggled, ui.spinJogSpeed, &QWidget::setEnabled);
+    connect(ui.checkBox_jog, &QCheckBox::toggled, ui.spinStepSize, &QWidget::setDisabled);
+
+    m_jogTimer.setInterval(100);
+    connect(&m_jogTimer, &QTimer::timeout, this, &DockWidgetUhl::jogTimeout);
+
+    if (m_pUhlJog)
+    {
+        connect(m_pUhlJog, &UhlRegister::jogFinished, this, &DockWidgetUhl::jogFinished);
+    }
 
 /*    m_numaxis = 0; //at startup we don't have information about the real number, this is sent later by the slot valuesChanged
     ui.setupUi(this);
@@ -162,6 +202,11 @@ void DockWidgetUhl::targetChanged(QVector<double> targetPositions)
 //-------------------------------------------------------------------------------------------------------------------------------------------------
 void DockWidgetUhl::on_pushButton_xp_clicked()
 {
+    if (ui.checkBox_jog->isChecked())
+    {
+        return; //handled by startJog and stopJog
+    }
+
 //    double dpos = ui.spinStepSize->value() / 1e3;
 //    emit MoveRelative(0, dpos, 0);
     if (m_pUhlMotor)
@@ -177,6 +222,11 @@ void DockWidgetUhl::on_pushButton_xp_clicked()
 //-------------------------------------------------------------------------------------------------------------------------------------------------
 void DockWidgetUhl::on_pushButton_xm_clicked()
 {
+    if (ui.checkBox_jog->isChecked())
+    {
+        return; //handled by startJog and stopJog
+    }
+
 //    double dpos = ui.spinStepSize->value() / -1e3;
 //    emit MoveRelative(0, dpos, 0);
     if (m_pUhlMotor)
@@ -192,6 +242,11 @@ void DockWidgetUhl::on_pushButton_xm_clicked()
 //-------------------------------------------------------------------------------------------------------------------------------------------------
 void DockWidgetUhl::on_pushButton_yp_clicked()
 {
+    if (ui.checkBox_jog->isChecked())
+    {
+        return; //handled by startJog and stopJog
+    }
+
 //    double dpos = ui.spinStepSize->value() / 1e3;
 //    emit MoveRelative(1, dpos, 0);
     if (m_pUhlMotor)
@@ -207,6 +262,11 @@ void DockWidgetUhl::on_pushButton_yp_clicked()
 //-------------------------------------------------------------------------------------------------------------------------------------------------
 void DockWidgetUhl::on_pushButton_ym_clicked()
 {
+    if (ui.checkBox_jog->isChecked())
+    {
+        return; //handled by startJog and stopJog
+    }
+
 //    double dpos = ui.spinStepSize->value() / -1e3;
 //    emit MoveRelative(1, dpos, 0);
     if (m_pUhlMotor)
@@ -222,6 +282,11 @@ void DockWidgetUhl::on_pushButton_ym_clicked()
 //-------------------------------------------------------------------------------------------------------------------------------------------------
 void DockWidgetUhl::on_pushButton_up_clicked()
 {
+    if (ui.checkBox_jog->isChecked())
+    {
+        return; //handled by startJog and stopJog
+    }
+
 //    double dpos = ui.spinStepSize->value() / 1e3;
 //    emit MoveRelative(2, dpos, 0);
     if (m_pUhlMotor)
@@ -237,6 +302,11 @@ void DockWidgetUhl::on_pushButton_up_clicked()
 //-------------------------------------------------------------------------------------------------------------------------------------------------
 void DockWidgetUhl::on_pushButton_down_clicked()
 {
+    if (ui.checkBox_jog->isChecked())
+    {
+        return; //handled by startJog and stopJog
+    }
+
 //    double dpos = ui.spinStepSize->value() / -1e3;
 //    emit MoveRelative(2, dpos, 0);
     if (m_pUhlMotor)
@@ -246,6 +316,54 @@ void DockWidgetUhl::on_pushButton_down_clicked()
         QMetaObject::invokeMethod(m_pUhlMotor, "setPosRel", Q_ARG(int,2), Q_ARG(double,ui.spinStepSize->value() / -1e3), Q_ARG(ItomSharedSemaphore*,locker.getSemaphore()));
         waitForDoneAndCheckRetVal(locker.getSemaphore());
         enableWidget(true);
+    }
+}
+
+//-------------------------------------------------------------------------------------------------------------------------------------------------
+void DockWidgetUhl::startJog(QAbstractButton *button, int axis, int direction)
+{
+    if (m_pUhlJog && ui.checkBox_jog->isChecked())
+    {
+        ui.lblJogMessage->clear();
+        m_pJogButton = button;
+        m_jogId = m_pUhlJog->jogRequest();
+        m_jogTimer.start();
+        QMetaObject::invokeMethod(m_pUhlJog, "jog", Qt::QueuedConnection, Q_ARG(int, axis), Q_ARG(int, direction), Q_ARG(double, ui.spinJogSpeed->value()), Q_ARG(int, m_jogId));
+    }
+}
+
+//-------------------------------------------------------------------------------------------------------------------------------------------------
+void DockWidgetUhl::stopJog()
+{
+    m_jogTimer.stop();
+    m_pJogButton = NULL;
+    if (m_pUhlJog)
+    {
+        m_pUhlJog->jogRelease();
+    }
+}
+
+//-------------------------------------------------------------------------------------------------------------------------------------------------
+void DockWidgetUhl::jogTimeout()
+{
+    //the signal 'released' can get lost, e.g. if the toolbox is hidden or if another program is activated
+    if (m_pUhlJog && m_pJogButton && m_pJogButton->isDown() && m_pJogButton->isVisible() && QGuiApplication::applicationState() == Qt::ApplicationActive)
+    {
+        m_pUhlJog->jogKeepAlive(m_jogId);
+    }
+    else
+    {
+        stopJog();
+    }
+}
+
+//-------------------------------------------------------------------------------------------------------------------------------------------------
+void DockWidgetUhl::jogFinished(int id, QString message)
+{
+    if (id == m_jogId)
+    {
+        stopJog();
+        ui.lblJogMessage->setText(message);
     }
 }
 

@@ -33,7 +33,7 @@
 #define PLUGIN_VERSION              CREATE_VERSION(1, 1, 0)
 #define PLUGIN_MIN_ITOM_VERSION     CREATE_VERSION(3, 1, 0)
 #define PLUGIN_MAX_ITOM_VERSION     CREATE_VERSION(${itom_plugins_VERSION_MAJOR},${itom_plugins_VERSION_MINOR},${itom_plugins_VERSION_PATCH})
-#define PLUGIN_LICENCE              "Licensed under LGPL."
+#define PLUGIN_LICENCE              "Licensed under GPL 3.0 or later (uses libptp2 licensed under GPL, too)."
 #define PLUGIN_COMPANY              "LCCV, Universidade Federal de Alagoas (UFAL)"
 #define PLUGIN_AUTHOR               "Universidade Federal de Alagoas (UFAL)"
 #define PLUGIN_COPYRIGHT            "(C) 2016, Universidade Federal de Alagoas (UFAL)"

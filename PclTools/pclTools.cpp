@@ -26,6 +26,9 @@
 #include "pclTools.h"
 #include "pluginVersion.h"
 #include "gitVersion.h"
+
+#include <qregularexpression.h>
+
 //EIGEN_QT_SUPPORT is intentionally not defined: it only enables the optional
 //Eigen::Transform <-> QMatrix / QTransform conversions. QMatrix has been removed
 //in Qt6 and these conversions are not used here, hence omitting the define keeps
@@ -541,8 +544,11 @@ ito::RetVal PclTools::loadPointCloud(QVector<ito::ParamBase> *paramsMand, QVecto
 
             file.close();
 
+            //pcl also writes the line 'element face 0' if a point cloud is saved. Only reject files with faces.
+            bool hasFaces = QString::fromLatin1(startContent).contains(QRegularExpression("element face\\s+0*[1-9]"));
+
             if (startContent.contains("ply") && startContent.contains("format") && \
-                startContent.contains("element vertex") && !(startContent.contains("element face")))
+                startContent.contains("element vertex") && !hasFaces)
             {
                 ret = pcl::io::loadPLYFile(filename_, pc2);
             }

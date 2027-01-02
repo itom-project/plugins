@@ -263,6 +263,51 @@
             </property>
            </widget>
           </item>
+          <item>
+           <widget class="QCheckBox" name="checkBox_jog">
+            <property name="toolTip">
+             <string>The axis moves as long as the button is pressed</string>
+            </property>
+            <property name="text">
+             <string>Jog</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QDoubleSpinBox" name="spinJogSpeed">
+            <property name="toolTip">
+             <string>Speed of the jog movement</string>
+            </property>
+            <property name="suffix">
+             <string> mm/s</string>
+            </property>
+            <property name="decimals">
+             <number>1</number>
+            </property>
+            <property name="minimum">
+             <double>0.100000000000000</double>
+            </property>
+            <property name="maximum">
+             <double>9.000000000000000</double>
+            </property>
+            <property name="singleStep">
+             <double>0.100000000000000</double>
+            </property>
+            <property name="value">
+             <double>1.000000000000000</double>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="lblJogMessage">
+            <property name="text">
+             <string/>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
          </layout>
         </item>
        </layout>
@@ -302,6 +347,22 @@
         <widget class="QToolButton" name="pushButton_xp">
          <property name="text">
           <string>x +</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QFrame" name="line_xy_z">
+         <property name="styleSheet">
+          <string notr="true">color: black;</string>
+         </property>
+         <property name="frameShadow">
+          <enum>QFrame::Plain</enum>
+         </property>
+         <property name="lineWidth">
+          <number>1</number>
+         </property>
+         <property name="frameShape">
+          <enum>QFrame::VLine</enum>
          </property>
         </widget>
        </item>

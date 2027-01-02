@@ -9,12 +9,16 @@
 #include <qwidget.h>
 #include <qmap.h>
 #include <qstring.h>
+#include <qtimer.h>
 
 
 namespace ito
 {
     class AddInActuator; //forward declaration
 }
+
+class UhlRegister; //forward declaration
+class QAbstractButton;
 
 class DockWidgetUhl : public QWidget
 {
@@ -28,7 +32,14 @@ class DockWidgetUhl : public QWidget
         void enableWidget(bool enabled);
         void waitForDoneAndCheckRetVal(ItomSharedSemaphore *waitCond);
 
+        void startJog(QAbstractButton *button, int axis, int direction);
+        void stopJog();
+
         ito::AddInActuator *m_pUhlMotor;
+        UhlRegister *m_pUhlJog; //!< the same instance as m_pUhlMotor
+        QTimer m_jogTimer; //!< tells the plugin repeatedly that the jog button is still pressed
+        QAbstractButton *m_pJogButton; //!< jog button that is currently pressed or NULL
+        int m_jogId;
 
         Ui::DockWidgetUhl ui;
 
@@ -52,6 +63,8 @@ class DockWidgetUhl : public QWidget
 //        void MotorStatusChanged(int Status);
 
     private slots:
+        void jogTimeout();
+        void jogFinished(int id, QString message);
         void on_pushButton_xp_clicked();
         void on_pushButton_xm_clicked();
         void on_pushButton_yp_clicked();
