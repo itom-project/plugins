@@ -219,6 +219,12 @@ if(PLUGIN_FringeProj)
     add_subdirectory(FringeProj)
 endif(PLUGIN_FringeProj)
 
+# FringeProjCalib
+itom_plugin_option(PLUGIN_FringeProjCalib)
+if(PLUGIN_FringeProjCalib)
+    add_subdirectory(FringeProjCalib)
+endif(PLUGIN_FringeProjCalib)
+
 # GenICam
 itom_plugin_option(PLUGIN_GenICam)
 if(PLUGIN_GenICam)

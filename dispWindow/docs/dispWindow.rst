@@ -68,6 +68,13 @@ Every instance of this plugin has the following parameters:
     value, the 'period' is adapted to the next possible value.
 
     *Value range: [3, 8], Default: 4*
+**vsync**: int
+    1 (default): the image is swapped in the vertical blank of the display and a call,
+    that changes the image, returns after this swap (up to one display period, e.g. 16.7
+    ms at 60 Hz). 0: the swap does not wait for the vertical blank. This is faster, but a
+    part of the display period can show the previous image.
+
+    *Value range: [0, 1], Default: 1*
 **x0**: int
     x0 position of display window [px]
 
@@ -123,6 +130,16 @@ Then, you need to enable the gamma correction::
 
 Finally, the *lut* (parameter *lut*) contains values, such that the recorded gray values applying the same uniformly distributed background images are linearly distributed.
 
+Synchronization with a camera
+=============================
+
+If the parameter *vsync* is 1 (default), a new image is only swapped in the vertical blank of the
+display and the call returns after this swap. The display or projector itself needs some more time
+(often one or more display periods) until the image is visible. Add this delay before the camera is
+triggered. Set *vsync* to 0 if the waiting time is not wanted::
+
+    projector.setParam("vsync", 0)
+
 Save current view to image file
 ================================
 
@@ -136,4 +153,6 @@ supported by Qt's QImage)::
 Changelog
 ==========
 
+* new parameter *vsync*: The image is now swapped in the vertical blank of the display (vsync was always off before).
+* *numimg*, *dObj* and *projectGrayValue* always return after the image has been drawn (this was not the case for two calls within one display period).
 * itom setup 1.2.0: Release

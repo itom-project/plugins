@@ -26,6 +26,8 @@
 #include <qevent.h>
 #include <qstring.h>
 #include <qstringlist.h>
+#include <qwindow.h>
+#include <qcoreapplication.h>
 #include <iostream>
 #include <qfileinfo.h>
 #include <qdir.h>
@@ -95,8 +97,10 @@ GLWindow::GLWindow(QWidget *parent, Qt::WindowFlags f)
 #if _DEBUG
     m_pLogger(nullptr),
 #endif
-    m_glf(nullptr)
+    m_glf(nullptr),
+    m_vsync(true), m_swapped(false)
 {
+    connect(this, &QOpenGLWidget::frameSwapped, this, &GLWindow::waitForSwap);
 }
 
 //----------------------------------------------------------------------------------------------------------------------------------
@@ -615,7 +619,7 @@ ito::RetVal GLWindow::addOrEditTextures(const ito::DataObject &textures, QShared
 
     doneCurrent();
 
-    update();
+    showNow(); //not update(): the image must be displayed when this method returns
 
     if (waitCond)
     {
@@ -731,7 +735,7 @@ ito::RetVal GLWindow::setCurrentTexture(const int index)
     makeCurrent();
     m_currentTexture = qBound(0, index, m_textures.size()-1);
     doneCurrent();
-    update();
+    showNow(); //not update(): the image must be displayed when this method returns
     return ito::retOk;
 }
 
@@ -771,6 +775,51 @@ ito::RetVal GLWindow::enableGammaCorrection(bool enabled)
     update();
     m_gammaCorrection = enabled;
     return retval;
+}
+
+//-------------------------------------------------------------------------------------
+// The swap interval is taken from the format of the top level window, whenever its context is made
+// current. Therefore it can be changed at runtime.
+void GLWindow::setVSync(bool enabled)
+{
+    m_vsync = enabled;
+    QWindow* win = window()->windowHandle();
+
+    if (win)
+    {
+        QSurfaceFormat fmt = win->requestedFormat();
+        fmt.setSwapInterval(enabled ? 1 : 0);
+        win->setFormat(fmt);
+    }
+}
+
+//-------------------------------------------------------------------------------------
+// Draws the image and returns after the buffers have been swapped. repaint() alone is not enough:
+// if the last swap is less than one display period ago, Qt only posts an update request and repaint()
+// returns before anything is drawn. In this case the posted request is processed here.
+void GLWindow::showNow()
+{
+    m_swapped = false;
+    repaint();
+
+    if (!m_swapped)
+    {
+        QCoreApplication::sendPostedEvents(window(), QEvent::UpdateRequest);
+    }
+}
+
+//-------------------------------------------------------------------------------------
+// Called directly after the buffers of the window have been swapped. The swap itself can only be
+// queued by the driver, glFinish waits until it has been processed.
+void GLWindow::waitForSwap()
+{
+    m_swapped = true;
+    QOpenGLContext* context = QOpenGLContext::currentContext();
+
+    if (m_vsync && context)
+    {
+        context->functions()->glFinish();
+    }
 }
 
 //----------------------------------------------------------------------------------------------------------------------------------

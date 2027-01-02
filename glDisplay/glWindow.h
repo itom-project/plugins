@@ -96,8 +96,12 @@ private:
     int m_currentTexture;
     bool m_init;
     bool m_gammaCorrection;
+    bool m_vsync;
+    bool m_swapped;
 
     ito::RetVal m_glErrors;
+
+    void showNow();
 
 public slots:
     ito::RetVal getErrors(ItomSharedSemaphore *waitCond = nullptr);
@@ -112,7 +116,11 @@ public slots:
     ito::RetVal setPosAndSize(int x, int y, int width, int height);
     ito::RetVal enableGammaCorrection(bool enabled); //en/disables gamma correction based on the lut values (per default, the lut values are a 1:1 relation)
     void setLUT(QVector<unsigned char> &lut); //transfers the lut values for possible gamma correction to the opengl buffer
+    void setVSync(bool enabled); //en-/disables the synchronization of the buffer swap with the vertical blank
     void onMessageLogged( QOpenGLDebugMessage message );
+
+private slots:
+    void waitForSwap();
 };
 
 //----------------------------------------------------------------------------------------------------------------------------------

@@ -42,6 +42,11 @@ An instance of this plugin has the following parameters:
     name of the plugin
 **numImages**: {int}, read-only
     Number of different images
+**vsync**: {int}
+    1 (default): the image is swapped in the vertical blank of the display and a call,
+    that changes the image, returns after this swap (up to one display period, e.g. 16.7
+    ms at 60 Hz). 0: the swap does not wait for the vertical blank. This is faster, but a
+    part of the display period can show the previous image.
 **x0**: {int}
     x0 position of display window [px]
 **xsize**: {int}
@@ -50,6 +55,16 @@ An instance of this plugin has the following parameters:
     y0 position of display window [px]
 **ysize**: {int}
     height of window [px]
+
+Synchronization with a camera
+=============================
+
+If the parameter *vsync* is 1 (default), a new image is only swapped in the vertical blank of the
+display and the call returns after this swap. The display or projector itself needs some more time
+(often one or more display periods) until the image is visible. Add this delay before the camera is
+triggered. Set *vsync* to 0 if the waiting time is not wanted::
+
+    gl.setParam("vsync", 0)
 
 Example
 ========
@@ -109,4 +124,6 @@ If the given data object is 3D and has more than one plane, the following textur
 Changelog
 ==========
 
+* new parameter *vsync*: The image is now swapped in the vertical blank of the display (vsync was always off before).
+* *currentIdx* and *editTextures* / *addTextures* return after the image has been drawn.
 * itom setup 1.2.0: Release

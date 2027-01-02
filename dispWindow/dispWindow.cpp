@@ -408,6 +408,21 @@ DispWindow::DispWindow() : m_pWindow(nullptr)
         tr("DataObject with pixel values to display.").toLatin1().data());
     m_params.insert(paramVal.getName(), paramVal);
 
+    paramVal = ito::Param(
+        "vsync",
+        ito::ParamBase::Int,
+        0,
+        1,
+        1,
+        tr("1 (default): the image is swapped in the vertical blank of the display "
+           "and a call, that changes the image, returns after this swap (up to one "
+           "display period, e.g. 16.7 ms at 60 Hz). 0: the swap does not wait for "
+           "the vertical blank. This is faster, but a part of the display period "
+           "can show the previous image.")
+            .toLatin1()
+            .data());
+    m_params.insert(paramVal.getName(), paramVal);
+
     // initialize m_lut with default values (1:1 relation)
     char lut[256];
     for (int i = 0; i < 256; ++i)
@@ -423,12 +438,7 @@ DispWindow::DispWindow() : m_pWindow(nullptr)
     format.setDepthBufferSize(24);
     format.setStencilBufferSize(8);
     format.setStereo(false);
-    format.setSwapInterval(1);
-
-    if (format.swapInterval() != -1)
-    {
-        format.setSwapInterval(0);
-    }
+    format.setSwapInterval(1); // vsync on, can be changed by parameter 'vsync'
 
     format.setVersion(3, 0);
     format.setProfile(QSurfaceFormat::CoreProfile);
@@ -664,6 +674,15 @@ ito::RetVal DispWindow::setParam(QSharedPointer<ito::ParamBase> val, ItomSharedS
             QMetaObject::invokeMethod(
                 m_pWindow,
                 "enableGammaCorrection",
+                Qt::BlockingQueuedConnection,
+                Q_ARG(bool, val->getVal<int>() > 0));
+            it->copyValueFrom(&(*val));
+        }
+        else if (QString::compare(key, "vsync", Qt::CaseInsensitive) == 0)
+        {
+            QMetaObject::invokeMethod(
+                m_pWindow,
+                "setVSync",
                 Qt::BlockingQueuedConnection,
                 Q_ARG(bool, val->getVal<int>() > 0));
             it->copyValueFrom(&(*val));

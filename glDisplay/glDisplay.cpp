@@ -265,6 +265,9 @@ GLDisplay::GLDisplay() :
     paramVal = ito::Param("lut", ito::ParamBase::CharArray, nullptr, tr("Lookup table for a gamma correction with 256 values. The gamma correction itself is en-/disabled via parameter 'gamma'. If enabled, the value to display is modified by lut[value]. Per default the lut is a 1:1 relation.").toLatin1().data());
     m_params.insert(paramVal.getName(), paramVal);
 
+    paramVal = ito::Param("vsync", ito::ParamBase::Int, 0, 1, 1, tr("1 (default): the image is swapped in the vertical blank of the display and a call, that changes the image, returns after this swap (up to one display period, e.g. 16.7 ms at 60 Hz). 0: the swap does not wait for the vertical blank. This is faster, but a part of the display period can show the previous image.").toLatin1().data());
+    m_params.insert(paramVal.getName(), paramVal);
+
     //initialize m_lut with default values (1:1 relation)
     char lut[256];
     for (int i = 0; i < 256; ++i) lut[i] = i;
@@ -279,12 +282,7 @@ GLDisplay::GLDisplay() :
     format.setDepthBufferSize(24);
     format.setStencilBufferSize(8);
     format.setStereo(false);
-    format.setSwapInterval(1);
-
-    if (format.swapInterval() != -1)
-    {
-        format.setSwapInterval(0);
-    }
+    format.setSwapInterval(1); //vsync on, can be changed by parameter 'vsync'
 
     format.setVersion(2, 0);
     format.setProfile(QSurfaceFormat::CoreProfile);
@@ -481,6 +479,11 @@ ito::RetVal GLDisplay::setParam(QSharedPointer<ito::ParamBase> val, ItomSharedSe
                 break;
             }
             QMetaObject::invokeMethod(m_pWindow, "setColor", Qt::BlockingQueuedConnection, Q_ARG(QColor, color));
+            it->copyValueFrom(&(*val));
+        }
+        else if (QString::compare(key, "vsync", Qt::CaseInsensitive) == 0)
+        {
+            QMetaObject::invokeMethod(m_pWindow, "setVSync", Qt::BlockingQueuedConnection, Q_ARG(bool, val->getVal<int>() > 0));
             it->copyValueFrom(&(*val));
         }
         else if (QString::compare(key, "currentIdx", Qt::CaseInsensitive) == 0)

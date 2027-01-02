@@ -24,6 +24,9 @@
 #define ITOM_IMPORT_PLOTAPI
 
 #include <math.h>
+#include <algorithm>
+#include <limits>
+#include <vector>
 #include "FringeProj.h"
 
 #include "DataObject/dataobj.h"
@@ -41,8 +44,9 @@
 #define CUDAPI2 1.5707963267948966192313216916398f
 #define MAXPHASHIFT 16
 #define MAXGRAYBITS 12
-#define BPSLUTSIZE 1 << MAXGRAYBITS
+#define BPSLUTSIZE (1 << MAXGRAYBITS)
 #define CFPTYPE float
+#define RIPPLEHARMONICS 4 //number of harmonics for the correction of a periodic phase error
 #define INVPHA -10 //must be a fixed-point value smaller than -pi and smaller than 0
 
 #ifdef USEOPENMP
@@ -52,26 +56,6 @@
 #endif
 
 int NTHREADS = 2;
-
-struct tFloatArray2D {
-    long sizes[2];
-    float *vals;
-};
-
-struct tShortArray2D {
-    long sizes[2];
-    short *vals;
-};
-
-struct tvArray2D {
-    long sizes[2];
-    void *vals;
-};
-
-struct tvArray3D {
-    long sizes[3];
-    void *vals;
-};
 
 //----------------------------------------------------------------------------------------------------------------------------------
 /** function to calculate a lookup table for the gray code
@@ -95,7 +79,7 @@ int CalcBPS2CILut(const char maxBits, unsigned short *BPS2CITable, unsigned shor
 #if (USEOMP)
     #pragma omp for schedule(guided)
 #endif
-    for (int g = 0; g <= (1 << maxBits); g++)
+    for (int g = 0; g < (1 << maxBits); g++)
     {
         b = g;
         invert = 0;
@@ -113,7 +97,7 @@ int CalcBPS2CILut(const char maxBits, unsigned short *BPS2CITable, unsigned shor
         }
         BPS2CITable[g] = b;
     }
-    for (int g = 0; g <= maxBits; g++)
+    for (int g = 0; g < maxBits; g++)
     {
         bitshift[g] = 1 << (maxBits - g - 1);
 //        bitshift[g] = 1 << g;
@@ -137,13 +121,12 @@ int CalcBPS2CILut(const char maxBits, unsigned short *BPS2CITable, unsigned shor
 *   fringe number. To convert the gc code word to an ordered fringe number the lookup table calculated
 *   with the \ref CalcBPS2CILut function is used.
 */
-template<typename _Tp> int CalcCIMap(struct tvArray3D **images, const float contThreas, const float brightUpperLimit, const float darkLowerLimit, const float safetyFactor, struct tShortArray2D **CiMap)
+template<typename _Tp> int CalcCIMap(const ito::DataObject *images, const float contThreas, const float brightUpperLimit, const float darkLowerLimit, const float safetyFactor, ito::DataObject *CiMap)
 {
     int ret = 0;
-    int width = (*images)->sizes[2];
-    int height = (*images)->sizes[1];
-    int pagesize = width * height;
-    int numbits = (*images)->sizes[0] - 2;
+    int width = images->getSize(2);
+    int height = images->getSize(1);
+    int numbits = images->getSize(0) - 2; // 1..MAXGRAYBITS, checked in calcCiMap
     unsigned short bps2cilut[BPSLUTSIZE];
     unsigned short bitshift[MAXGRAYBITS];
 
@@ -165,16 +148,24 @@ template<typename _Tp> int CalcCIMap(struct tvArray3D **images, const float cont
     _Tp darkPixelTp = 0;
     _Tp curVal;
     bool err;
+    const _Tp *rows[MAXGRAYBITS + 2]; // one pointer per image, the images can be a region of interest
+    ito::int16 *ciRow;
 
 #if (useomp)
     #pragma omp for schedule(guided)
 #endif
     for (int y = 0; y < height; y++)
     {
+        for (int imgNr = 0; imgNr < numbits + 2; imgNr++)
+        {
+            rows[imgNr] = images->rowPtr<const _Tp>(imgNr, y);
+        }
+        ciRow = CiMap->rowPtr<ito::int16>(0, y);
+
         for (int x = 0; x < width; x++)
         {
-            brightPixelTp = ((_Tp*)(*images)->vals)[pagesize + y * width + x];
-            darkPixelTp = ((_Tp*)(*images)->vals)[y * width + x];
+            brightPixelTp = rows[1][x];
+            darkPixelTp = rows[0][x];
             brightPixel = static_cast<float>(brightPixelTp);
             darkPixel = static_cast<float>(darkPixelTp);
 
@@ -190,7 +181,7 @@ template<typename _Tp> int CalcCIMap(struct tvArray3D **images, const float cont
 
                     for(int imgNr = 2; imgNr < numbits + 2; imgNr++)
                     {
-                        curVal = ((_Tp*)(*images)->vals)[pagesize * imgNr + y * width + x];
+                        curVal = rows[imgNr][x];
                         if (curVal > (threas + safetyWidth))
                         {
                             bitplanestack |= bitshift[imgNr - 2];
@@ -204,29 +195,29 @@ template<typename _Tp> int CalcCIMap(struct tvArray3D **images, const float cont
 
                     if (!err)
                     {
-                        ((short*)(*CiMap)->vals)[y * width + x] = static_cast<short>(bps2cilut[bitplanestack]);
+                        ciRow[x] = static_cast<short>(bps2cilut[bitplanestack]);
                     }
                     else
                     {
-                        ((short*)(*CiMap)->vals)[y * width + x] = static_cast<short>(INVPHA);
+                        ciRow[x] = static_cast<short>(INVPHA);
                     }
                 }
                 else
                 {
                     for(int imgNr = 2; imgNr < numbits + 2; imgNr++)
                     {
-                        if (((_Tp*)(*images)->vals)[pagesize * imgNr + y * width + x] > threas)
+                        if (rows[imgNr][x] > threas)
                         {
                             bitplanestack |= bitshift[imgNr - 2];
                         }
                     }
 
-                    ((short*)(*CiMap)->vals)[y * width + x] = static_cast<short>(bps2cilut[bitplanestack]);
+                    ciRow[x] = static_cast<short>(bps2cilut[bitplanestack]);
                 }
             }
             else
             {
-                ((short*)(*CiMap)->vals)[y * width + x] = static_cast<short>(INVPHA);
+                ciRow[x] = static_cast<short>(INVPHA);
             }
         }
     }
@@ -239,8 +230,8 @@ template<typename _Tp> int CalcCIMap(struct tvArray3D **images, const float cont
 }
 
 //----------------------------------------------------------------------------------------------------------------------------------
-template int CalcCIMap<ito::uint8>(struct tvArray3D **images, const float contThreas, const float brightUpperLimit, const float darkLowerLimit, const float safetyFactor, struct tShortArray2D **CiMap);
-template int CalcCIMap<ito::uint16>(struct tvArray3D **images, const float contThreas, const float brightUpperLimit, const float darkLowerLimit, const float safetyFactor, struct tShortArray2D **CiMap);
+template int CalcCIMap<ito::uint8>(const ito::DataObject *images, const float contThreas, const float brightUpperLimit, const float darkLowerLimit, const float safetyFactor, ito::DataObject *CiMap);
+template int CalcCIMap<ito::uint16>(const ito::DataObject *images, const float contThreas, const float brightUpperLimit, const float darkLowerLimit, const float safetyFactor, ito::DataObject *CiMap);
 
 //----------------------------------------------------------------------------------------------------------------------------------
 /** calculate the modulus 2 pi phase map of a sequence of 4 90° shifted phase images
@@ -328,7 +319,7 @@ template<typename _Tp> ito::RetVal calcPhaseMap4Tmpl(const ito::DataObject *sour
 
                 buf1 = intens[3] - intens[1];
                 buf2 = intens[2] - intens[0];
-                contrast = sqrt((float)(buf1 * buf1 + buf2 * buf2));
+                contrast = sqrt((ito::float32)buf1 * (ito::float32)buf1 + (ito::float32)buf2 * (ito::float32)buf2); // float, since int overflows for uint16
 
                 if ((contrast > contThreas) && (((overExp) && (max < overExp)) || !overExp))
                 {
@@ -446,14 +437,11 @@ template<typename _Tp> ito::RetVal calcPhaseMapNTmpl(const ito::DataObject *sour
 *   The modulo 2 pi phase map is unwrapped using the code index map out of the graycode images. If a pixel has a contrast value
 *   below the threshold or a phase value above the maximum phase value it is marked invalid.
 */
-int UnwrapPhaseGray(float contThreas, unsigned short maxpha, struct tShortArray2D **CiMap, struct tFloatArray2D **RawPhase, struct tFloatArray2D **ModulationMap, struct tFloatArray2D **PhaseMap)
+int UnwrapPhaseGray(float contThreas, float maxpha, const ito::DataObject *CiMap, const ito::DataObject *RawPhase, const ito::DataObject *ModulationMap, ito::DataObject *PhaseMap)
 {
     int ret = 0;
-    int width = (*CiMap)->sizes[1];
-    int height = (*CiMap)->sizes[0];
-    short *ciMap = (short*)(*CiMap)->vals;
-    CFPTYPE *modMap = (CFPTYPE*)(*ModulationMap)->vals;
-    CFPTYPE *phaseMap = (CFPTYPE*)(*PhaseMap)->vals;
+    int width = CiMap->getSize(1);
+    int height = CiMap->getSize(0);
 
     #if (useomp)
     #pragma omp parallel num_threads(NTHREADS)
@@ -462,13 +450,18 @@ int UnwrapPhaseGray(float contThreas, unsigned short maxpha, struct tShortArray2
     #endif
     for (int y = 0; y < height; y++)
     {
+        const ito::int16 *ciMap = CiMap->rowPtr<const ito::int16>(0, y);
+        const CFPTYPE *rawPhaseRow = RawPhase->rowPtr<const CFPTYPE>(0, y);
+        const CFPTYPE *modMap = ModulationMap->rowPtr<const CFPTYPE>(0, y);
+        CFPTYPE *phaseMap = PhaseMap->rowPtr<CFPTYPE>(0, y);
+
         for (int x = 0; x < width; x++)
         {
-            CFPTYPE rawPhase = ((CFPTYPE*)(*RawPhase)->vals)[y * width + x];
+            CFPTYPE rawPhase = rawPhaseRow[x];
 
-            if (rawPhase < (INVPHA + 0.1) || ciMap[y * width + x] < (INVPHA + 0.1) || (modMap[y * width + x] == 0)) //rawPhase is invalid, set phaseMap to NaN
+            if (rawPhase < (INVPHA + 0.1) || ciMap[x] < (INVPHA + 0.1) || (modMap[x] == 0)) //rawPhase is invalid, set phaseMap to NaN
             {
-                phaseMap[y * width + x] = std::numeric_limits<ito::float32>::signaling_NaN();
+                phaseMap[x] = std::numeric_limits<ito::float32>::signaling_NaN();
             }
             else
             {
@@ -476,50 +469,50 @@ int UnwrapPhaseGray(float contThreas, unsigned short maxpha, struct tShortArray2
                 //-Pi/2                    //pi/2
                 if ((rawPhase >= -CUDAPI2) && (rawPhase <= CUDAPI2))
                 {
-                    if (modMap[y * width + x] > contThreas)
+                    if (modMap[x] > contThreas)
                     {
-                        phaseMap[y * width + x] = rawPhase + CUDAPI + (ciMap[y * width + x] / 2) * CUDA2PI;
+                        phaseMap[x] = rawPhase + CUDAPI + (ciMap[x] / 2) * CUDA2PI;
                     }
                     else
                     {
-                         phaseMap[y * width + x] = INVPHA;
+                         phaseMap[x] = INVPHA;
                     }
                 }
                 else if (rawPhase > CUDAPI2)
                 {
-                    if (modMap[y * width + x] > contThreas)
+                    if (modMap[x] > contThreas)
                     {
-                        phaseMap[y * width + x] = rawPhase + CUDAPI + ((ciMap[y * width + x] + 1) / 2 - 1) * CUDA2PI;
+                        phaseMap[x] = rawPhase + CUDAPI + ((ciMap[x] + 1) / 2 - 1) * CUDA2PI;
                     }
                     else
                     {
-                        phaseMap[y * width + x] = INVPHA;
+                        phaseMap[x] = INVPHA;
                     }
                 }
                 else //(rawPhase < CUDAPI2)
                 {
-                    if (modMap[y * width + x] > contThreas)
+                    if (modMap[x] > contThreas)
                     {
-                        phaseMap[y * width + x] = rawPhase + CUDAPI + ((ciMap[y * width + x] + 1) / 2) * CUDA2PI;
+                        phaseMap[x] = rawPhase + CUDAPI + ((ciMap[x] + 1) / 2) * CUDA2PI;
                     }
                     else
                     {
-                        phaseMap[y * width + x] = INVPHA;
+                        phaseMap[x] = INVPHA;
                     }
                 }
 
                 //check boundaries -> 0<=phaseMap <=maxpha
-                if ( (phaseMap[y * width + x] < 0) || (phaseMap[y * width + x] > maxpha) )
+                if ( (phaseMap[x] < 0) || (phaseMap[x] > maxpha) )
                 {
-                    phaseMap[y * width + x] = std::numeric_limits<ito::float32>::signaling_NaN();
+                    phaseMap[x] = std::numeric_limits<ito::float32>::signaling_NaN();
                 }
             }
 
             //// Added rawPhase == INVPHA check!!!
-            //if ((phaseMap[y * width + x] < 0) || (phaseMap[y * width + x] > maxpha) || (rawPhase < (INVPHA + 0.1))) //the last +0.1 is for solving floating point insecurity
+            //if ((phaseMap[x] < 0) || (phaseMap[x] > maxpha) || (rawPhase < (INVPHA + 0.1))) //the last +0.1 is for solving floating point insecurity
             //{
-            //    //phaseMap[y * width + x] = INVPHA; // This leads to problems with
-            //    phaseMap[y * width + x] = std::numeric_limits<ito::float32>::signaling_NaN();
+            //    //phaseMap[x] = INVPHA; // This leads to problems with
+            //    phaseMap[x] = std::numeric_limits<ito::float32>::signaling_NaN();
             //}
         }
     }
@@ -532,27 +525,218 @@ int UnwrapPhaseGray(float contThreas, unsigned short maxpha, struct tShortArray2
 }
 
 //-----------------------------------------------------------------------------
-/** calculate an unwrapped phase map out of graycode and phase shifted images
-*   @param [in]  images     the recorded phase images
-*   @param [in]  numBits    number of graycode bits
-*   @param [in]  numPhaShift number of phase shifted images
-*   @param [in]  contThreas contrast threshold for a pixel to become valid
-*   @param [in]  overExp    maximum intensity value
-*   @param [out] PhaseMap   the unwrapped phase map
-*   @param [out] ModulationMap modulation map
+/** estimate a periodic error of an unwrapped phase map and subtract it
+*   @param [in,out] phaseMap    unwrapped phase map (float32), invalid pixels are NaN
+*   @param [out] coefficients   a1, b1, a2, b2, ... of the error sum(an * sin(n * phase) + bn * cos(n * phase)), in rad
+*   @return false if there are not enough smooth regions for a reliable estimation. Then the phase map is not changed.
 *
-*   In principle this is just a convenience function summing up the above functions for calculating a raw phase map
-*   out of phase shifted images, calculate a code index map out of gray code images and to unwrap the raw phase
-*   using the code index map. Anyway the function should give a speed up compared to a separate call to all the
-*   functions above. In case the intermediate results aren't required this function should be used to calculate
-*   an unwrapped phase map for fringe projection systems based on graycode and phase shifting.
+*   Changes of the brightness between the phase shifted images or a non linear projector lead to an error that
+*   only depends on the phase modulo 2 pi. It is the same for all fringes. The phase map is divided into line segments of
+*   several fringes, perpendicular to the fringes. The shape of the surface in each segment is described by a
+*   polynomial of 3rd order. One common set of coefficients is then fitted to the deviations of all segments (least squares).
 */
-template<typename _Tp> int CalcPhaseAbs(struct tvArray3D **images, const unsigned char numBits, const unsigned char numPhaShift, const float contThreas, const unsigned short maxpha, const _Tp overExp, struct tFloatArray2D **PhaseMap, struct tFloatArray2D **ModulationMap)
+static bool removeFringeRipple(ito::DataObject *phaseMap, double coefficients[2 * RIPPLEHARMONICS])
 {
-    int ret = 0;
+    const int numCoeffs = 2 * RIPPLEHARMONICS;
+    const int numPoly = 4;
+    const double maxDeviation = 0.5; // rad, segments with larger deviations contain steps or edges
+    const int height = phaseMap->getSize(0);
+    const int width = phaseMap->getSize(1);
+    std::fill(coefficients, coefficients + numCoeffs, 0.0);
 
-end:
-    return ret;
+    // mean phase gradient in both directions, the segments are parallel to the larger one
+    std::vector<float> diffs[2];
+    for (int y = 0; y < height - 1; y += 4)
+    {
+        const ito::float32 *row = phaseMap->rowPtr<const ito::float32>(0, y);
+        const ito::float32 *next = phaseMap->rowPtr<const ito::float32>(0, y + 1);
+        for (int x = 0; x < width - 1; x += 4)
+        {
+            const float dx = std::abs(row[x + 1] - row[x]), dy = std::abs(next[x] - row[x]);
+            // false for NaN
+            if (dx < CUDAPI && dy < CUDAPI)
+            {
+                diffs[0].push_back(dx);
+                diffs[1].push_back(dy);
+            }
+        }
+    }
+    if (diffs[0].size() < 100)
+    {
+        return false;
+    }
+    float gradient[2];
+    for (int i = 0; i < 2; ++i)
+    {
+        std::nth_element(diffs[i].begin(), diffs[i].begin() + diffs[i].size() / 2, diffs[i].end());
+        gradient[i] = diffs[i][diffs[i].size() / 2];
+    }
+    const bool alongX = gradient[0] >= gradient[1];
+    const double period = CUDA2PI / std::max(std::max(gradient[0], gradient[1]), 1.0e-6f);
+    const int lines = alongX ? height : width;
+    const int lineLength = alongX ? width : height;
+    if (period * 4.0 > lineLength)
+    {
+        return false; // less than 4 fringes
+    }
+    const int length = std::max(60, (int)ceil(4.0 * period));
+    if (length > lineLength)
+    {
+        return false;
+    }
+
+    // orthonormal polynomials of the segment
+    std::vector<double> poly[numPoly];
+    for (int k = 0; k < numPoly; ++k)
+    {
+        poly[k].resize(length);
+        for (int i = 0; i < length; ++i)
+        {
+            poly[k][i] = pow(2.0 * i / (length - 1) - 1.0, k);
+        }
+        for (int j = 0; j <= k; ++j)
+        {
+            double sum = 0.0;
+            for (int i = 0; i < length; ++i)
+            {
+                sum += poly[k][i] * poly[j][i];
+            }
+            for (int i = 0; i < length; ++i)
+            {
+                poly[k][i] = (j < k) ? poly[k][i] - sum * poly[j][i] : poly[k][i] / sqrt(sum);
+            }
+        }
+    }
+
+    // normal equations N * c = b of all segments
+    double N[numCoeffs][numCoeffs + 1] = {};
+    int numSegments = 0;
+    std::vector<double> columns[numCoeffs + 1]; // the last one is the measured phase
+    for (int n = 0; n <= numCoeffs; ++n)
+    {
+        columns[n].resize(length);
+    }
+    const int lineStep = std::max(1, lines / 500);
+    for (int line = 0; line < lines; line += lineStep)
+    {
+        const ito::float32 *row = alongX ? phaseMap->rowPtr<const ito::float32>(0, line) : NULL;
+        for (int start = 0; start + length <= lineLength; start += length / 2)
+        {
+            bool ok = true;
+            for (int i = 0; i < length && ok; ++i)
+            {
+                const double phase = alongX ? row[start + i] : phaseMap->rowPtr<const ito::float32>(0, start + i)[line];
+                ok = std::abs(phase) < 1.0e6; // false for NaN
+                columns[numCoeffs][i] = phase;
+            }
+            // at least 2.5 fringes, otherwise the error cannot be separated from the shape
+            if (!ok || std::abs(columns[numCoeffs][length - 1] - columns[numCoeffs][0]) < 2.5 * CUDA2PI)
+            {
+                continue;
+            }
+            for (int i = 0; i < length; ++i)
+            {
+                for (int n = 0; n < RIPPLEHARMONICS; ++n)
+                {
+                    columns[2 * n][i] = sin((n + 1) * columns[numCoeffs][i]);
+                    columns[2 * n + 1][i] = cos((n + 1) * columns[numCoeffs][i]);
+                }
+            }
+            // remove the polynomial from the phase and in the same way from the model
+            for (int n = 0; n <= numCoeffs; ++n)
+            {
+                for (int k = 0; k < numPoly; ++k)
+                {
+                    double sum = 0.0;
+                    for (int i = 0; i < length; ++i)
+                    {
+                        sum += columns[n][i] * poly[k][i];
+                    }
+                    for (int i = 0; i < length; ++i)
+                    {
+                        columns[n][i] -= sum * poly[k][i];
+                    }
+                }
+            }
+            for (int i = 0; i < length && ok; ++i)
+            {
+                ok = std::abs(columns[numCoeffs][i]) < maxDeviation;
+            }
+            if (!ok)
+            {
+                continue;
+            }
+            for (int n = 0; n < numCoeffs; ++n)
+            {
+                for (int m = n; m <= numCoeffs; ++m)
+                {
+                    double sum = 0.0;
+                    for (int i = 0; i < length; ++i)
+                    {
+                        sum += columns[n][i] * columns[m][i];
+                    }
+                    N[n][m] += sum;
+                }
+            }
+            ++numSegments;
+        }
+    }
+    if (numSegments < 50)
+    {
+        return false;
+    }
+
+    // solve the symmetric, positive definite system
+    for (int n = 0; n < numCoeffs; ++n)
+    {
+        for (int m = 0; m < n; ++m)
+        {
+            N[n][m] = N[m][n];
+        }
+    }
+    const double minPivot = 1.0e-3 * numSegments * length;
+    for (int n = 0; n < numCoeffs; ++n)
+    {
+        if (!(N[n][n] > minPivot))
+        {
+            return false;
+        }
+        for (int k = n + 1; k < numCoeffs; ++k)
+        {
+            const double factor = N[k][n] / N[n][n];
+            for (int m = n; m <= numCoeffs; ++m)
+            {
+                N[k][m] -= factor * N[n][m];
+            }
+        }
+    }
+    for (int n = numCoeffs - 1; n >= 0; --n)
+    {
+        double sum = N[n][numCoeffs];
+        for (int m = n + 1; m < numCoeffs; ++m)
+        {
+            sum -= N[n][m] * coefficients[m];
+        }
+        coefficients[n] = sum / N[n][n];
+    }
+
+#if (useomp)
+    #pragma omp parallel for schedule(guided) num_threads(NTHREADS)
+#endif
+    for (int y = 0; y < height; ++y)
+    {
+        ito::float32 *row = phaseMap->rowPtr<ito::float32>(0, y);
+        for (int x = 0; x < width; ++x)
+        {
+            double error = 0.0;
+            for (int n = 0; n < RIPPLEHARMONICS; ++n)
+            {
+                error += coefficients[2 * n] * sin((n + 1.0) * row[x]) + coefficients[2 * n + 1] * cos((n + 1.0) * row[x]);
+            }
+            row[x] = static_cast<ito::float32>(row[x] - error); // NaN stays NaN
+        }
+    }
+    return true;
 }
 
 //----------------------------------------------------------------------------------------------------------------------------------
@@ -738,9 +922,10 @@ ito::RetVal FringeProj::calcCiMap(QVector<ito::ParamBase> *paramsMand, QVector<i
     int ret = 0;
 
     const ito::DataObject *dObjImages = (*paramsMand)[0].getVal<const ito::DataObject*>();
-    if (!dObjImages || !dObjImages->getContinuous() || (dObjImages->getDims() != 3))
+    retval += ito::dObjHelper::verify3DDataObject(dObjImages, "images", 3, MAXGRAYBITS + 2, 0, std::numeric_limits<int>::max(), 0, std::numeric_limits<int>::max(), 2, ito::tUInt8, ito::tUInt16);
+    if (retval.containsError())
     {
-        return ito::RetVal(ito::retError, 0, tr("image memory used by calcPhaseMap4 must be continuous!").toLatin1().data());
+        return retval;
     }
     double contThreas = (*paramsMand)[1].getVal<double>();
     double brightUpperLimit = (*paramsMand)[2].getVal<double>();
@@ -749,33 +934,22 @@ ito::RetVal FringeProj::calcCiMap(QVector<ito::ParamBase> *paramsMand, QVector<i
 
     double safetyFactor = paramsOpt->at(0).getVal<double>();
 
-    struct tvArray3D *images = new tvArray3D;
-    struct tShortArray2D *ciMap = new tShortArray2D;
-    images->vals = (void*)(((cv::Mat *)dObjImages->get_mdata()[dObjImages->seekMat(0)])->data);
-    images->sizes[2] = dObjImages->getSize(2);
-    images->sizes[1] = dObjImages->getSize(1);
-    images->sizes[0] = dObjImages->getSize(0);
-
-    if ((dObjCiMap->getDims() < 2) || (dObjCiMap->getSize(1) != dObjImages->getSize(2)) || (dObjCiMap->getSize(0) != dObjImages->getSize(1)))
+    if ((dObjCiMap->getDims() != 2) || (dObjCiMap->getSize(1) != dObjImages->getSize(2)) || (dObjCiMap->getSize(0) != dObjImages->getSize(1)) || (dObjCiMap->getType() != ito::tInt16))
     {
         (*dObjCiMap) = ito::DataObject(dObjImages->getSize(1), dObjImages->getSize(2), ito::tInt16);
     }
 
-    ciMap->vals = (short*)(((cv::Mat *)dObjCiMap->get_mdata()[dObjCiMap->seekMat(0)])->data);
-    ciMap->sizes[1] = dObjCiMap->getSize(1);
-    ciMap->sizes[0] = dObjCiMap->getSize(0);
-
     switch (dObjImages->getType())
     {
         case ito::tUInt8:
-            if ((ret = CalcCIMap<ito::uint8>(&images, (float)contThreas, (float)brightUpperLimit, (float)darkLowerLimit, (float)safetyFactor, &ciMap)))
+            if ((ret = CalcCIMap<ito::uint8>(dObjImages, (float)contThreas, (float)brightUpperLimit, (float)darkLowerLimit, (float)safetyFactor, dObjCiMap)))
             {
                 return ito::RetVal(ito::retError, 0, tr("error calling CalcCIMap").toLatin1().data());
             }
         break;
 
         case ito::tUInt16:
-            if ((ret = CalcCIMap<ito::uint16>(&images, (float)contThreas, (float)brightUpperLimit, (float)darkLowerLimit, (float)safetyFactor, &ciMap)))
+            if ((ret = CalcCIMap<ito::uint16>(dObjImages, (float)contThreas, (float)brightUpperLimit, (float)darkLowerLimit, (float)safetyFactor, dObjCiMap)))
             {
                 return ito::RetVal(ito::retError, 0, tr("error calling CalcCIMap").toLatin1().data());
             }
@@ -784,16 +958,6 @@ ito::RetVal FringeProj::calcCiMap(QVector<ito::ParamBase> *paramsMand, QVector<i
         default:
             return ito::RetVal(ito::retError, 0, tr("continuous image stack must have format uint8 or uint16").toLatin1().data());
             break;
-    }
-
-//end:
-    if (images)
-    {
-        delete images;
-    }
-    if (ciMap)
-    {
-        delete ciMap;
     }
 
     return retval;
@@ -900,13 +1064,13 @@ ito::RetVal FringeProj::calcPhaseMapNParams(QVector<ito::Param> *paramsMand, QVe
     {
         param = ito::Param("images", ito::ParamBase::DObjPtr | ito::ParamBase::In, NULL, tr("N x Y x X continuous image stack").toLatin1().data());
         paramsMand->append(param);
-        param = ito::Param("contThreas", ito::ParamBase::Double, 0.0, 65535.0, 10.0, tr("Contrast threshold (val < threas = invalid)").toLatin1().data());
+        param = ito::Param("contThreas", ito::ParamBase::Double | ito::ParamBase::In, 0.0, 65535.0, 10.0, tr("Contrast threshold (val < threas = invalid). It is compared to the modulationMap, hence a suitable value increases with N").toLatin1().data());
         paramsMand->append(param);
         param = ito::Param("overExp", ito::ParamBase::Int | ito::ParamBase::In, 0, 65535, 255, tr("Value for over-exposed pixels or 0 if it should not be considered").toLatin1().data());
         paramsMand->append(param);
         param = ito::Param("phasePhase", ito::ParamBase::DObjPtr | ito::ParamBase::In | ito::ParamBase::Out, NULL, tr("Wrapped phase result").toLatin1().data());
         paramsMand->append(param);
-        param = ito::Param("modulationMap", ito::ParamBase::DObjPtr | ito::ParamBase::In | ito::ParamBase::Out, NULL, tr("Map with intensity modulation").toLatin1().data());
+        param = ito::Param("modulationMap", ito::ParamBase::DObjPtr | ito::ParamBase::In | ito::ParamBase::Out, NULL, tr("Map with intensity modulation (float32), N / 2 * amplitude of the fringes").toLatin1().data());
         paramsMand->append(param);
     }
 
@@ -991,6 +1155,11 @@ ito::RetVal FringeProj::unwrapPhaseGrayParams(QVector<ito::Param> *paramsMand, Q
         paramsMand->append(param);
         param = ito::Param("phaseMap", ito::ParamBase::DObjPtr | ito::ParamBase::In | ito::ParamBase::Out, NULL, tr("Absolute height value (result) [float32] range: [0,maxPha] or NaN for invalid phases").toLatin1().data());
         paramsMand->append(param);
+
+        param = ito::Param("removeRipple", ito::ParamBase::Int | ito::ParamBase::In, 0, 1, 0, tr("1: estimate a periodic error of the phase (1 to 4 periods per fringe, the same for all fringes) from phaseMap and subtract it. Such an error occurs if the brightness changes between the phase shifted images or if the projector is not linear. The phase map must contain smooth regions of at least 4 fringes. 0: no correction (default)").toLatin1().data());
+        paramsOpt->append(param);
+        param = ito::Param("rippleCoefficients", ito::ParamBase::DObjPtr | ito::ParamBase::In | ito::ParamBase::Out, NULL, tr("removed error if removeRipple is 1, [4 x 2] float64. Row n - 1 contains the factors of sin(n * phase) and cos(n * phase) in rad").toLatin1().data());
+        paramsOpt->append(param);
     }
 
     return retval;
@@ -1004,7 +1173,7 @@ ito::RetVal FringeProj::unwrapPhaseGrayParams(QVector<ito::Param> *paramsMand, Q
 *    function for the calculation of the unwrapped phase map the code index map and the raw phase.
 *    This function is only a wrapper that either calls the CPU or GPU based calculation. See \ref UnwrapPhaseGray
 */
-ito::RetVal FringeProj::unwrapPhaseGray(QVector<ito::ParamBase> *paramsMand, QVector<ito::ParamBase> * /*paramsOpt*/, QVector<ito::ParamBase> * /*paramsOut*/)
+ito::RetVal FringeProj::unwrapPhaseGray(QVector<ito::ParamBase> *paramsMand, QVector<ito::ParamBase> *paramsOpt, QVector<ito::ParamBase> * /*paramsOut*/)
 {
     ito::RetVal retval = ito::retOk;
     int ret = 0;
@@ -1016,11 +1185,10 @@ ito::RetVal FringeProj::unwrapPhaseGray(QVector<ito::ParamBase> *paramsMand, QVe
     const ito::DataObject *dObjModMap = (*paramsMand)[4].getVal<const ito::DataObject*>();
     ito::DataObject *dObjPhaseMap = (*paramsMand)[5].getVal<ito::DataObject*>();
 
-    if (!dObjCiMap || !dObjCiMap->getContinuous() || (dObjCiMap->getDims() != 2)
-        || !dObjRawPhase || !dObjRawPhase->getContinuous() || (dObjRawPhase->getDims() != 2)
-        || !dObjModMap || !dObjModMap->getContinuous() || (dObjModMap->getDims() != 2))
+    if (!dObjCiMap || (dObjCiMap->getDims() != 2) || !dObjRawPhase || (dObjRawPhase->getDims() != 2)
+        || !dObjModMap || (dObjModMap->getDims() != 2))
     {
-        return ito::RetVal(ito::retError, 0, tr("image memory used by unwrapPhaseGray must be continuous and all objects have 2 dimensions only!").toLatin1().data());
+        return ito::RetVal(ito::retError, 0, tr("ciMap, rawPhase and modulationMap must have 2 dimensions").toLatin1().data());
     }
 
     if (dObjCiMap->getType() != ito::tInt16)
@@ -1036,61 +1204,40 @@ ito::RetVal FringeProj::unwrapPhaseGray(QVector<ito::ParamBase> *paramsMand, QVe
         return ito::RetVal(ito::retError, 0, tr("modulationMap must have format float32").toLatin1().data());
     }
 
-    struct tShortArray2D *ciMap = new tShortArray2D;
-    struct tFloatArray2D *rawPhase = new tFloatArray2D, *modMap = new tFloatArray2D, *phaseMap = new tFloatArray2D;
-    ciMap->vals = (short*)(((cv::Mat *)dObjCiMap->get_mdata()[dObjCiMap->seekMat(0)])->data);
-    ciMap->sizes[1] = dObjCiMap->getSize(1);
-    ciMap->sizes[0] = dObjCiMap->getSize(0);
-    rawPhase->vals = (float*)(((cv::Mat *)dObjRawPhase->get_mdata()[dObjRawPhase->seekMat(0)])->data);
-    rawPhase->sizes[1] = dObjRawPhase->getSize(1);
-    rawPhase->sizes[0] = dObjRawPhase->getSize(0);
-    modMap->vals = (float*)(((cv::Mat *)dObjModMap->get_mdata()[dObjModMap->seekMat(0)])->data);
-    modMap->sizes[1] = dObjModMap->getSize(1);
-    modMap->sizes[0] = dObjModMap->getSize(0);
-
-    if ((ciMap->sizes[0] != rawPhase->sizes[0]) || (ciMap->sizes[1] != rawPhase->sizes[1])
-        || (ciMap->sizes[0] != modMap->sizes[0]) || (ciMap->sizes[1] != modMap->sizes[1]))
+    if ((dObjCiMap->getSize(0) != dObjRawPhase->getSize(0)) || (dObjCiMap->getSize(1) != dObjRawPhase->getSize(1))
+        || (dObjCiMap->getSize(0) != dObjModMap->getSize(0)) || (dObjCiMap->getSize(1) != dObjModMap->getSize(1)))
     {
-        delete ciMap;
-        delete rawPhase;
-        delete modMap;
-        delete phaseMap;
         return ito::RetVal(ito::retError, 0, tr("input dataObject differ in size!").toLatin1().data());
     }
 
-    if ((dObjPhaseMap->getDims() < 2) || (dObjPhaseMap->getSize(1) != dObjRawPhase->getSize(2)) || (dObjPhaseMap->getSize(0) != dObjRawPhase->getSize(1)))
+    if ((dObjPhaseMap->getDims() != 2) || (dObjPhaseMap->getSize(1) != dObjRawPhase->getSize(1)) || (dObjPhaseMap->getSize(0) != dObjRawPhase->getSize(0)) || (dObjPhaseMap->getType() != ito::tFloat32))
     {
         (*dObjPhaseMap) = ito::DataObject(dObjRawPhase->getSize(0), dObjRawPhase->getSize(1), ito::tFloat32);
     }
-    phaseMap->vals = (float*)(((cv::Mat *)dObjPhaseMap->get_mdata()[dObjPhaseMap->seekMat(0)])->data);
-    phaseMap->sizes[1] = dObjPhaseMap->getSize(1);
-    phaseMap->sizes[0] = dObjPhaseMap->getSize(0);
 
-    if ((ret = UnwrapPhaseGray((float)contThreas, (short)maxPha, &ciMap, &rawPhase, &modMap, &phaseMap)))
+    if ((ret = UnwrapPhaseGray((float)contThreas, (float)maxPha, dObjCiMap, dObjRawPhase, dObjModMap, dObjPhaseMap)))
     {
-        delete ciMap;
-        delete rawPhase;
-        delete modMap;
-        delete phaseMap;
-        return ito::RetVal(ito::retError, 0, tr("error calling calcPhaseMap4").toLatin1().data());
+        return ito::RetVal(ito::retError, 0, tr("error calling unwrapPhaseGray").toLatin1().data());
     }
 
-//end:
-    if (ciMap)
+    if (paramsOpt->at(0).getVal<int>() > 0)
     {
-        delete ciMap;
-    }
-    if (rawPhase)
-    {
-        delete rawPhase;
-    }
-    if (modMap)
-    {
-        delete modMap;
-    }
-    if (phaseMap)
-    {
-        delete phaseMap;
+        double coefficients[2 * RIPPLEHARMONICS];
+        if (!removeFringeRipple(dObjPhaseMap, coefficients))
+        {
+            retval += ito::RetVal(ito::retWarning, 0, tr("the periodic phase error was not removed, since the phase map does not contain enough smooth regions of at least 4 fringes").toLatin1().data());
+        }
+        ito::DataObject *dObjCoefficients = paramsOpt->at(1).getVal<ito::DataObject*>();
+        if (dObjCoefficients)
+        {
+            ito::DataObject result(RIPPLEHARMONICS, 2, ito::tFloat64);
+            for (int n = 0; n < RIPPLEHARMONICS; ++n)
+            {
+                result.at<ito::float64>(n, 0) = coefficients[2 * n];
+                result.at<ito::float64>(n, 1) = coefficients[2 * n + 1];
+            }
+            *dObjCoefficients = result;
+        }
     }
 
     return retval;
@@ -1211,7 +1358,7 @@ template<typename _Tp> _Tp binaryToGray(_Tp num)
 /*static*/ const QString FringeProj::gray2DecLookupDoc = QObject::tr(
 "creates a 1xN lookup table to convert a gray-code value into its corresponding decimal value. \n\
 \n\
-The gray-code has a maximal width of graycodeBitWidth. Hence, N corresponds 1 << (graycodeBitWidth+1) \n\
+The gray-code has a maximal width of graycodeBitWidth. Hence, N corresponds 1 << graycodeBitWidth \n\
 To apply this lookup table to a dataObject or numpy array, consider using the numpy method take(lut,array) that returns (lut[array[i]] for i in array).");
 
 /*static*/ ito::RetVal FringeProj::gray2DecLookupParams(QVector<ito::Param> *paramsMand, QVector<ito::Param> *paramsOpt, QVector<ito::Param> *paramsOut)
@@ -1221,10 +1368,10 @@ To apply this lookup table to a dataObject or numpy array, consider using the nu
     retval += prepareParamVectors(paramsMand,paramsOpt,paramsOut);
     if (retval.containsError()) return retval;
 
-    paramsMand->append( ito::Param("graycodeBitWidth", ito::ParamBase::Int | ito::ParamBase::In, 1, 32, 3, "number of bits in the gray code (number of used gray-code sequences)") );
-    paramsMand->append( ito::Param("gcToDecLUT", ito::ParamBase::DObjPtr | ito::ParamBase::In | ito::ParamBase::Out, NULL, "lookup table, 1xN, uint8, uint16 or uint32 depending on graycodeBitWidth") );
+    paramsMand->append( ito::Param("graycodeBitWidth", ito::ParamBase::Int | ito::ParamBase::In, 1, 16, 3, "number of bits in the gray code (number of used gray-code sequences)") );
+    paramsMand->append( ito::Param("gcToDecLUT", ito::ParamBase::DObjPtr | ito::ParamBase::In | ito::ParamBase::Out, NULL, "lookup table, 1xN, uint8 (graycodeBitWidth <= 8) or uint16") );
 
-    paramsOpt->append( ito::Param("offset", ito::ParamBase::Int | ito::ParamBase::Int, 0, std::numeric_limits<int>::max(), 0, "possible offset that is subtracted from each decimal value in the lookup table. This is necessary if the graycode sequence has been generated using a positive offset") );
+    paramsOpt->append( ito::Param("offset", ito::ParamBase::Int | ito::ParamBase::In, 0, std::numeric_limits<int>::max(), 0, "possible offset that is subtracted from each decimal value in the lookup table. This is necessary if the graycode sequence has been generated using a positive offset") );
     return retval;
 }
 
@@ -1233,7 +1380,7 @@ To apply this lookup table to a dataObject or numpy array, consider using the nu
 {
     ito::RetVal retVal;
 
-    int bitWidth = paramsMand->at(0).getVal<int>(); //1..32
+    int bitWidth = paramsMand->at(0).getVal<int>(); //1..16
     int offset = paramsOpt->at(0).getVal<int>();
     ito::DataObject *dataObject = paramsMand->at(1).getVal<ito::DataObject*>();
     if (!dataObject)
@@ -1242,79 +1389,28 @@ To apply this lookup table to a dataObject or numpy array, consider using the nu
     }
     else
     {
-        ito::uint32 maxValue = 1 << (bitWidth+1); //this is the maximum graycode-value - 1 that can occur with bitWidth bits.
+        const int numValues = 1 << bitWidth; //number of different values of a gray code with bitWidth bits
+        ito::DataObject lut(1, numValues, (bitWidth <= 8) ? ito::tUInt8 : ito::tUInt16);
 
-        ito::DataObject lut;
-        int byteWidth;
-
+        //here decValue is converted to gray (easier) and the lookup table is inversely filled
         if (bitWidth <= 8)
         {
-            if ((maxValue >> 8) > 0)
+            ito::uint8 *rowPtr = lut.rowPtr<ito::uint8>(0, 0);
+            for (int decValue = 0; decValue < numValues; ++decValue)
             {
-                retVal += ito::RetVal(ito::retError, 0, "type uint8 for lut is too small for holding all values");
+                rowPtr[binaryToGray<int>(decValue)] = static_cast<ito::uint8>(decValue - offset);
             }
-
-            lut = ito::DataObject(1, maxValue, ito::tUInt8);
-            byteWidth = 1;
-        }
-        else if (bitWidth <= 16)
-        {
-            if ((maxValue >> 16) > 0)
-            {
-                retVal += ito::RetVal(ito::retError, 0, "type uint16 for lut is too small for holding all values");
-            }
-
-            lut = ito::DataObject(1, maxValue, ito::tUInt16);
-            byteWidth = 2;
         }
         else
         {
-            lut = ito::DataObject(1, maxValue, ito::tUInt32);
-            byteWidth = 4;
-        }
-
-        if (!retVal.containsError())
-        {
-            //here decValue is converted to gray (easier) and the lookup table is inversely filled
-            switch (byteWidth)
+            ito::uint16 *rowPtr = lut.rowPtr<ito::uint16>(0, 0);
+            for (int decValue = 0; decValue < numValues; ++decValue)
             {
-            case 1:
-                {
-                    ito::uint8 gcValue;
-                    ito::uint8 *rowPtr = lut.rowPtr(0,0);
-                    for (ito::uint8 decValue = 0; decValue < maxValue; ++decValue)
-                    {
-                        gcValue = binaryToGray<ito::uint8>(decValue);
-                        rowPtr[gcValue] = decValue - offset;
-                    }
-                }
-                break;
-            case 2:
-                {
-                    ito::uint16 gcValue;
-                    ito::uint16 *rowPtr = (ito::uint16*)lut.rowPtr(0,0);
-                    for (ito::uint16 decValue = 0; decValue < maxValue; ++decValue)
-                    {
-                        gcValue = binaryToGray<ito::uint16>(decValue);
-                        rowPtr[gcValue] = decValue - offset;
-                    }
-                }
-                break;
-            case 4:
-                {
-                    ito::uint32 gcValue;
-                    ito::uint32 *rowPtr = (ito::uint32*)lut.rowPtr(0,0);
-                    for (ito::uint32 decValue = 0; decValue < maxValue; ++decValue)
-                    {
-                        gcValue = binaryToGray<ito::uint32>(decValue);
-                        rowPtr[gcValue] = decValue - offset;
-                    }
-                }
-                break;
+                rowPtr[binaryToGray<int>(decValue)] = static_cast<ito::uint16>(decValue - offset);
             }
-
-            *dataObject = lut;
         }
+
+        *dataObject = lut;
     }
 
     return retVal;
@@ -1364,15 +1460,20 @@ To apply this lookup table to a dataObject or numpy array, consider using the nu
         {
             offset = ((1 << bitWidth) - elems) / 2;
         }
-
-        unsigned int hmask = (axis == 1) ? 1 : 0;
-        unsigned int vmask = (axis == 0) ? 0xffffff : 0x000000;
+        else
+        {
+            //the highest value is elems - 1 + offset
+            while (bitWidth < 31 && (ito::int64)elems + offset > ((ito::int64)1 << bitWidth))
+            {
+                ++bitWidth;
+            }
+        }
 
         switch (dObj.getType())
         {
         case ito::tUInt8:
             {
-                if ((offset + std::max(dObj.getSize(0), dObj.getSize(1))) > std::numeric_limits<ito::uint8>::max())
+                if ((ito::int64)offset + elems - 1 > (ito::int64)std::numeric_limits<ito::uint8>::max())
                 {
                     retVal += ito::RetVal(ito::retError, 0, "the size of the data object including the possible offset exceeds the possible range of its data type uint8");
                 }
@@ -1395,7 +1496,7 @@ To apply this lookup table to a dataObject or numpy array, consider using the nu
             break;
         case ito::tUInt16:
             {
-                if ((offset + std::max(dObj.getSize(0), dObj.getSize(1))) > std::numeric_limits<ito::uint16>::max())
+                if ((ito::int64)offset + elems - 1 > (ito::int64)std::numeric_limits<ito::uint16>::max())
                 {
                     retVal += ito::RetVal(ito::retError, 0, "the size of the data object including the possible offset exceeds the possible range of its data type uint16");
                 }
@@ -1418,7 +1519,7 @@ To apply this lookup table to a dataObject or numpy array, consider using the nu
             break;
         case ito::tUInt32:
             {
-                if ((offset + std::max(dObj.getSize(0), dObj.getSize(1))) > std::numeric_limits<ito::uint32>::max())
+                if ((ito::int64)offset + elems - 1 > (ito::int64)std::numeric_limits<ito::uint32>::max())
                 {
                     retVal += ito::RetVal(ito::retError, 0, "the size of the data object including the possible offset exceeds the possible range of its data type uint32");
                 }

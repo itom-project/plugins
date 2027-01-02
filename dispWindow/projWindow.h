@@ -111,6 +111,10 @@ class PrjWindow : public QOpenGLWidget
         GLint UniformLut;
         GLint UniformGamma;
         GLint UniformColor;
+        bool m_vsync;
+        bool m_swapped;
+
+        void showNow();
 
         // Init Function
         ito::RetVal cosineInit();
@@ -153,6 +157,9 @@ class PrjWindow : public QOpenGLWidget
         void setLUT(QVector<unsigned char> &lut); //transfers the lut values for possible gamma correction to the opengl buffer
         ito::RetVal setDObj(ito::DataObject *dObj, ItomSharedSemaphore *waitCond = nullptr);
 
+        void setVSync(bool enabled); //!< en-/disables the synchronization of the buffer swap with the vertical blank
+
     private slots:
+        void waitForSwap();
 
 };

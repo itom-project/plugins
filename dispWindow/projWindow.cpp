@@ -26,12 +26,14 @@
 #endif
 
 #include <iostream>
+#include <qcoreapplication.h>
 #include <qdir.h>
 #include <qevent.h>
 #include <qfileinfo.h>
 #include <qimage.h>
 #include <qstring.h>
 #include <qstringlist.h>
+#include <qwindow.h>
 
 #include "projWindow.h"
 #define _USE_MATH_DEFINES // needs to be defined to enable standard declarations of PI constant
@@ -373,9 +375,11 @@ PrjWindow::PrjWindow(
     m_period(12), m_orientation(0), m_gamma(0), m_imgNum(0), m_direction(1), m_gammaCol(0),
     m_lutTex(0), m_cosImgsVert(0), m_cosImgsHoriz(0), m_grayImgsVert(0), m_grayImgsHoriz(0),
     m_glf(nullptr), m_vao(nullptr), ProgramName(0), ArrayBufferName(0), ElementBufferName(0),
-    UniformMVP(0), UniformTexture(0), UniformLut(0), UniformGamma(0), UniformColor(0)
+    UniformMVP(0), UniformTexture(0), UniformLut(0), UniformGamma(0), UniformColor(0), m_vsync(true), m_swapped(false)
 {
     int ret = 0;
+
+    connect(this, &QOpenGLWidget::frameSwapped, this, &PrjWindow::waitForSwap);
 
     m_period = params["period"].getVal<int>();
     m_orientation = params["orientation"].getVal<int>();
@@ -1484,6 +1488,51 @@ void PrjWindow::setPos(int xpos, int ypos)
 }
 
 //-------------------------------------------------------------------------------------
+// The swap interval is taken from the format of the top level window, whenever its context is made
+// current. Therefore it can be changed at runtime.
+void PrjWindow::setVSync(bool enabled)
+{
+    m_vsync = enabled;
+    QWindow* win = window()->windowHandle();
+
+    if (win)
+    {
+        QSurfaceFormat fmt = win->requestedFormat();
+        fmt.setSwapInterval(enabled ? 1 : 0);
+        win->setFormat(fmt);
+    }
+}
+
+//-------------------------------------------------------------------------------------
+// Draws the image and returns after the buffers have been swapped. repaint() alone is not enough:
+// if the last swap is less than one display period ago, Qt only posts an update request and repaint()
+// returns before anything is drawn. In this case the posted request is processed here.
+void PrjWindow::showNow()
+{
+    m_swapped = false;
+    repaint();
+
+    if (!m_swapped)
+    {
+        QCoreApplication::sendPostedEvents(window(), QEvent::UpdateRequest);
+    }
+}
+
+//-------------------------------------------------------------------------------------
+// Called directly after the buffers of the window have been swapped. The swap itself can only be
+// queued by the driver, glFinish waits until it has been processed.
+void PrjWindow::waitForSwap()
+{
+    m_swapped = true;
+    QOpenGLContext* context = QOpenGLContext::currentContext();
+
+    if (m_vsync && context)
+    {
+        context->functions()->glFinish();
+    }
+}
+
+//-------------------------------------------------------------------------------------
 void PrjWindow::setLUT(QVector<unsigned char>& lut)
 {
     m_lut = lut;
@@ -1597,7 +1646,7 @@ ito::RetVal PrjWindow::setGammaPrj(const int grayValue, ItomSharedSemaphore* wai
     m_gammaCol = grayValue;
     m_imgNum = -1;
 
-    repaint();
+    showNow();
 
     if (waitCond)
     {
@@ -1616,7 +1665,7 @@ ito::RetVal PrjWindow::showFirstImg(ItomSharedSemaphore* waitCond)
 
     m_imgNum = 0;
 
-    repaint();
+    showNow();
 
     if (waitCond)
     {
@@ -1648,7 +1697,7 @@ ito::RetVal PrjWindow::showNextImg(ItomSharedSemaphore* waitCond)
         }
     }
 
-    repaint();
+    showNow();
 
     if (waitCond)
     {
@@ -1666,7 +1715,7 @@ ito::RetVal PrjWindow::showFirstGrayImg(ItomSharedSemaphore* waitCond)
     ito::RetVal retval(ito::retOk);
     m_imgNum = 0;
 
-    repaint();
+    showNow();
 
     if (waitCond)
     {
@@ -1692,7 +1741,7 @@ ito::RetVal PrjWindow::showFirstCosImg(ItomSharedSemaphore* waitCond)
         m_imgNum = 2 + m_grayBitsHoriz;
     }
 
-    repaint();
+    showNow();
 
     if (waitCond)
     {
@@ -1737,7 +1786,7 @@ ito::RetVal PrjWindow::showImageNum(const int num)
         }
     }
 
-    repaint();
+    showNow();
 
     return ito::retOk;
 }
@@ -2014,7 +2063,7 @@ ito::RetVal PrjWindow::setDObj(ito::DataObject* dObj, ItomSharedSemaphore* waitC
 
         m_imgNum = -2;
         setSize(sizex, sizey);
-        repaint();
+        showNow();
     }
 
 end:
