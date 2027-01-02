@@ -7,6 +7,7 @@
 | camera_model.py | Python (numpy, scipy) | physical image formation: continuous speckle scene (S = 4 samples per pixel), optional PSF, deformation by pre-image, area integration over each pixel (G x G sub-samples), heteroscedastic noise, quantisation |
 | make_synthetic_star.py | Python | synthetic star sets synStar1 (noise-free) and synStar2 (noisy reference, noise floor, deformed), 501 x 2000 px, +-0.5 px, period 10-150 px |
 | star_run_itom.py | itom | runs SS1, SS2 and FF (B3, B5; sizes 9-65 px) on the star sets, writes the centre-row profiles to results/star_profiles.csv |
+| figS1_star_images.py | Python (numpy, matplotlib) | figure S1 of the supplementary material (imposed displacement, texture, profiles) |
 | star_analysis.py | Python (numpy, matplotlib) | amplitude ratio vs period, spatial resolution l10 (12th-order fit, 10 % attenuation), bias criterion l10_dev, noise floor, MEI, theory curves (Savitzky-Golay for subsets, L2 projection for Q4) |
 
 ## Steps

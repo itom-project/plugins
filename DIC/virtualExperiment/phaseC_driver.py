@@ -29,6 +29,11 @@ The driver is resumable: runs already in the CSV are skipped. Set PILOT = True f
 (the pilot runs belong to the full design and are reused).
 
 Usage in itom: open this file in the itom script editor, set BLOCK / PILOT below and run it.
+
+Versions (VERSION below): "" = first version (DSC_0012 and DSC_0083 = windows of one beam photo each, later C4 and
+C3 of the paper), "_v2" = independent concrete regions (phaseC_textures_v2.py; DSC_0012 = C1, five beams under blue
+LED, DSC_0083 = C2, cylinder under room light), "_v2_lp" = aliasing test (block 1, camera generator). The paper uses
+all runs of "" and "_v2" merged by phaseC_merge_runs.py (five textures S, C1-C4).
 """
 import os
 import csv
@@ -58,7 +63,10 @@ PLUGIN_REPO = r"C:\itom\itomProject\plugins"
 #   "plugin": DICGenImages of the 2026 plugin (septic B-spline scene, float images, additive Gaussian noise) - the
 #             first Phase C run; results in results/
 GENERATOR = "camera"
-CAM_DIR = os.path.join(ROOT, "camera_images")
+VERSION = "_v2"             # "_v2": independent concrete regions (phaseC_textures_v2.py); "" = first version;
+                            # "_v2_lp": aliasing test - same regions, scene low-passed at the pixel Nyquist frequency
+                            #           (run block 1 with the camera generator only)
+CAM_DIR = os.path.join(ROOT, "camera_images" + VERSION)
 CAM_NOISE_A, CAM_NOISE_B = 1.0, 0.029   # camera noise: variance (noise/2)^2 * (A + B * I) -> sigma 2.08 at grey 115
                                         # for noise = 2 (as measured in the Challenge star images); 0 = quantisation only
 
@@ -66,7 +74,8 @@ N = 512                     # image size (px)
 ROI = 330                   # nominal ROI width (px), centred
 REPLICATES = 5
 NOISE = [0.0, 2.0]          # Gaussian noise sigma in grey values, independent in reference and deformed image
-TEXTURES = ["speckle", "DSC_0012", "DSC_0083"]
+TEXTURES = ["speckle", "DSC_0012", "DSC_0083"]   # in version 2 the keys stand for C1 (beams, blue LED) and C2
+                                                  # (cylinder, room light), see phaseC_textures_v2.py
 REAL_GAIN = 0.05            # common gain for the 14-bit beam photos (keeps their natural contrast difference)
 REAL_MAX_OFFSET = 400       # random 512 px crop of the 1024 px photo, offsets 0..400 (DSC_0012 has an edge at the
                             # bottom right corner)
@@ -153,6 +162,11 @@ def reference_image(block, texture, rep):
     rng = np.random.default_rng(seed("tex_%d_%s_%d" % (block, texture, rep)))
     if texture == "speckle":
         return speckle(rng)
+    if VERSION:
+        import sys
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import phaseC_textures_v2 as tv2
+        return tv2.ref_image(texture, rep, lowpass=VERSION.endswith("_lp"))
     ox, oy = rng.integers(0, REAL_MAX_OFFSET + 1, size=2)
     return (REAL_GAIN * photo(texture)[oy:oy + N, ox:ox + N]).astype(np.float32)
 
@@ -340,7 +354,7 @@ def fmt(v):
 
 
 def main(block=BLOCK, pilot=PILOT):
-    out_dir = os.path.join(ROOT, "results_cam" if GENERATOR == "camera" else "results")
+    out_dir = os.path.join(ROOT, ("results_cam" if GENERATOR == "camera" else "results") + VERSION)
     raw_dir = os.path.join(out_dir, "raw", "block%d" % block)
     os.makedirs(raw_dir, exist_ok=True)
     csv_path = os.path.join(out_dir, "block%d.csv" % block)
@@ -351,7 +365,7 @@ def main(block=BLOCK, pilot=PILOT):
     with open(os.path.join(out_dir, "sessions.jsonl"), "a") as f:
         f.write(json.dumps(dict(start=datetime.datetime.now().isoformat(), block=block, pilot=pilot,
                                 plugin=git_version(), numpy=np.__version__, generator=GENERATOR,
-                                omp=os.environ.get("OMP_NUM_THREADS", "default"), N=N, ROI=ROI,
+                                omp=os.environ.get("OMP_NUM_THREADS", "default"), N=N, ROI=ROI, version=VERSION,
                                 maxIter=MAXITER, threshold=THRESHOLD)) + "\n")
 
     todo = design(block, pilot)

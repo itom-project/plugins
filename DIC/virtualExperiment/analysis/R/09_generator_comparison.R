@@ -4,15 +4,15 @@
 #
 # Question (inverse crime): do the conclusions on interpolation depend on how the images were generated? Evidence:
 # a generator x interpolation interaction - e.g. the advantage of B5/B7 shrinking with the camera model.
-# Needs analysis/output/data/phaseC.rds (PHASEC_RUN = "plugin") and analysis/output_cam/data/phaseC.rds ("cam"),
+# Needs analysis/output<SUFFIX>/data/phaseC.rds (PHASEC_RUN = "plugin") and analysis/output_cam<SUFFIX>/data/phaseC.rds ("cam"),
 # i.e. 01_prepare.R run for both. Outputs to analysis/output_cam/{tables,figures} with prefix 09_.
 # Note: texture realisations and noise draws differ between the runs, so the comparison is between conditions
 # (geometric means over replicates), with realisation and pair as random effects nested in the generator.
 # =====================================================================================================================
 Sys.setenv(PHASEC_RUN = "cam")
 source("00_setup.R")
-f_plugin <- file.path(BASE, "analysis", "output", "data", "phaseC.rds")
-f_cam <- file.path(BASE, "analysis", "output_cam", "data", "phaseC.rds")
+f_plugin <- file.path(BASE, "analysis", paste0("output", SUFFIX), "data", "phaseC.rds")
+f_cam <- file.path(BASE, "analysis", paste0("output_cam", SUFFIX), "data", "phaseC.rds")
 stopifnot(file.exists(f_plugin), file.exists(f_cam))
 P <- readRDS(f_plugin)
 C <- readRDS(f_cam)

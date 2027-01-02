@@ -30,6 +30,9 @@ IMG_DIR = sys.argv[2] if len(sys.argv) > 2 else r"F:/DIC/Statistics/Images_Beam"
 OUT = sys.argv[3] if len(sys.argv) > 3 else r"F:/DIC/phaseC_2026/analysis/output/data"
 CAM = sys.argv[4] if len(sys.argv) > 4 else None
 SIGMA = 2.0
+# textures to process: default the driver list; for the merged data set (phaseC_merge_runs.py) set
+# PHASEC_TEXTURES=speckle,DSC_0012,DSC_0083,beam_nat,beam_led and pass camera_images_all as camera_images_dir
+TEXTURES_ENV = os.environ.get("PHASEC_TEXTURES", "")
 
 sys.path.insert(0, DRIVER_DIR)
 import phaseC_driver as drv      # noqa: E402  (itom import inside is optional)
@@ -77,6 +80,7 @@ def _photo(name):
 
 
 drv.photo = _photo     # replace the itom loader
+TEXTURES = TEXTURES_ENV.split(",") if TEXTURES_ENV else list(drv.TEXTURES)
 
 
 def metrics(img, size, sigma=SIGMA):
@@ -102,7 +106,7 @@ def main():
     rows = []
     for block in (1, 2):
         sizes = sorted(set(drv.DESIGN[block]["config"]["size"]))
-        for tex in drv.TEXTURES:
+        for tex in TEXTURES:
             for rep in range(drv.REPLICATES):
                 if CAM:
                     img = np.load(os.path.join(CAM, "b%d" % block, "%s_r%d_ref.npy" % (tex, rep))).astype(np.float64)

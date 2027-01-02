@@ -48,8 +48,11 @@ Packages, untick "Use secure download method" only if your network requires it).
 | 05_robustness.R | convergence and gross errors (bias-reduced logistic, GLMM check), iterations (6.5) |
 | 06_cost.R | time ANOVA, Pareto fronts (6.6) |
 | 07_decomposition.R | systematic / random error vs. size, scaling exponents (6.7) |
-| 08_sensitivity.R | residual diagnostics, without the DSC_0083/σ=2 stratum, response comparison, ART (optional), cluster bootstrap (6.9) |
-| 99_run_all.R | runs 01–08, writes sessionInfo.txt |
+| 08_sensitivity.R | residual diagnostics, without the C3 (`beam_nat`)/σ=2 stratum, response comparison, ART (optional), cluster bootstrap (6.9) |
+| 09_generator_comparison.R | camera model vs spline generator (inverse crime), figure 7 inputs |
+| 10_distribution.R | L-moments and relative coverage factors (figures 8 and 9) |
+| 11_manuscript_figures.R | figures 2, 4–9, S2, S3 of the paper (files Fig02 … FigS3; figures 1 and 3: py/11_manuscript_figures_schematics.py) |
+| 99_run_all.R | runs 01–10 except 09, writes sessionInfo.txt |
 
 ## Notes
 
@@ -76,3 +79,22 @@ heteroscedastic noise; photos from the RAW files via 2 x 2 super-pixels). Same d
 | 6 | R | `source("09_generator_comparison.R")` (needs both runs prepared) | output_cam/tables/09_*, figures/09_* |
 
 For the first run use `Sys.setenv(PHASEC_RUN = "plugin")` (outputs in output/).
+
+## Paper data set: all runs, five textures (January 2027)
+
+Version 2 (`VERSION = "_v2"` in phaseC_driver.py, regions in phaseC_textures_v2.py) replaced the overlapping photo
+windows by independent regions; the first-version beams are kept as C3 and C4. Both generators, blocks 1 and 2:
+4 800 + 32 400 runs each. The R scripts read `results_cam<SUFFIX>` / `results<SUFFIX>` and write
+`output_cam<SUFFIX>` / `output<SUFFIX>`; `PHASEC_SUFFIX` defaults to `"_all"`.
+
+| Step | Where | Command | Output |
+|---|---|---|---|
+| 1 | Python | `python phaseC_merge_runs.py F:/DIC/phaseC_2026` | results_cam_all, results_all, camera_images_all |
+| 2 | Python | `python py/phaseC_distribution.py F:/DIC/phaseC_2026/results_cam_all F:/DIC/phaseC_2026/analysis/output_cam_all/data` | distribution_block*.csv |
+| 3 | Python | `set PHASEC_TEXTURES=speckle,DSC_0012,DSC_0083,beam_nat,beam_led` then `python py/phaseC_texture_metrics.py F:/DIC/phaseC_2026 F:/DIC/Statistics/Images_Beam F:/DIC/phaseC_2026/analysis/output_cam_all/data F:/DIC/phaseC_2026/camera_images_all` | texture_metrics.csv |
+| 4 | R | `Sys.setenv(PHASEC_RUN = "plugin"); source("99_run_all.R")`, then `"cam"`, then `source("09_generator_comparison.R")` | output_all, output_cam_all |
+| 5 | R / Python | `source("11_manuscript_figures.R")` (UTF-8 locale); `python py/11_manuscript_figures_schematics.py F:/DIC/phaseC_2026` (needs manuscript_figures/inputs/fig_inputs_F1.npz with the five textures) | manuscript_figures/Fig*.png/pdf |
+| 6 | Python | `python py/phaseC_followup_tests.py F:/DIC/phaseC_2026` (aliasing test results_cam_v2_lp, binning test) | output_cam_all/tables/S8_*.csv |
+| 7 | Python | `python py/phaseC_texture_table.py F:/DIC/phaseC_2026/camera_images_all` | output_cam_all/tables/S1_texture_table.csv |
+
+The pointwise decomposition (07) is optional and not used in the paper.

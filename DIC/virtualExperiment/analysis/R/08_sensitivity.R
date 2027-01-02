@@ -2,7 +2,7 @@
 # 08_sensitivity.R - diagnostics and sensitivity analyses (plan 6.9)
 #
 #  1. residual diagnostics of the mixed model (QQ plot, residuals vs fitted, residual SD per texture x noise)
-#  2. screening ANOVA without the DSC_0083 / sigma = 2 stratum (failure regime)
+#  2. screening ANOVA without the beam_nat (C3) / sigma = 2 stratum (failure regime)
 #  3. rank comparison of the eta^2 for median, p95 and rmse (from 04)
 #  4. aligned-rank-transform ANOVA (ARTool) for the sub-plot factors - distribution-free check (slow, optional)
 #  5. cluster bootstrap over realisations for key contrasts (model-free geometric-mean ratios)
@@ -28,7 +28,7 @@ save_fig(p2, "08_b2_residual_vs_fitted", w = 14, h = 9)
 save_tab(b2[, .(resid_sd = sd(resid), runs = .N), by = .(texture, noise)], "08_b2_residual_sd_by_stratum")
 
 # ---- 2. screening without the failure regime -------------------------------------------------------------------------
-d <- b2[!(texture == "DSC_0083" & noise == "2")]
+d <- b2[!(texture == "beam_nat" & noise == "2")]
 fit <- aov(as.formula(paste("l_med_abs ~ (", paste(FACTORS, collapse = " + "), ")^3 +", ERR$b2)), data = d)
 tab_wo <- splitplot_table(fit)
 save_tab(tab_wo, "08_b2_anova_screen_without_DSC0083_noise2")
@@ -40,7 +40,7 @@ save_tab(cmp[order(rank_all)], "08_b2_eta2_with_without_failure_regime")
 p <- ggplot(cmp, aes(eta2G_all, eta2G_without)) + geom_abline(linetype = "dashed", colour = "#999999") +
   geom_point(size = 1, colour = PAL[1]) + geom_text(data = cmp[pmax(eta2G_all, eta2G_without) > 0.05], aes(label = term),
                                                     size = 2, hjust = -0.05, vjust = 0) +
-  scale_x_log10() + scale_y_log10() + labs(x = "generalised eta^2, all runs", y = "without DSC_0083 / sigma 2",
+  scale_x_log10() + scale_y_log10() + labs(x = "generalised eta^2, all runs", y = "without beam_nat (C3) / sigma 2",
                                            title = "Sensitivity of the effect sizes to the failure regime")
 save_fig(p, "08_b2_eta2_sensitivity", w = 16, h = 14)
 

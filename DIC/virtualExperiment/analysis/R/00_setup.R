@@ -45,8 +45,11 @@ BASE <- Sys.getenv("PHASEC_DIR", "F:/DIC/phaseC_2026")
 # which Phase C run: "cam" = camera-model images (DIC Challenge aligned, results_cam -> analysis/output_cam),
 #                    "plugin" = first run with DICGenImages images (results -> analysis/output)
 RUN  <- Sys.getenv("PHASEC_RUN", "cam")
-RES  <- file.path(BASE, if (RUN == "plugin") "results" else "results_cam")
-OUT  <- file.path(BASE, "analysis", if (RUN == "plugin") "output" else "output_cam")
+# which data set: PHASEC_SUFFIX = "_all" (default, paper: all runs merged by ../../phaseC_merge_runs.py, five textures
+#                  S, C1-C4), "_v2" (independent concrete regions only), "" (first version, three textures)
+SUFFIX <- Sys.getenv("PHASEC_SUFFIX", "_all")
+RES  <- file.path(BASE, paste0(if (RUN == "plugin") "results" else "results_cam", SUFFIX))
+OUT  <- file.path(BASE, "analysis", paste0(if (RUN == "plugin") "output" else "output_cam", SUFFIX))
 message("Phase C run: ", RUN, "  (results: ", RES, ", output: ", OUT, ")")
 DIR_TAB <- file.path(OUT, "tables")
 DIR_FIG <- file.path(OUT, "figures")
@@ -58,7 +61,7 @@ for (d in c(DIR_TAB, DIR_FIG, DIR_DAT)) dir.create(d, recursive = TRUE, showWarn
 options(contrasts = c("contr.sum", "contr.poly"), datatable.print.nrows = 50, width = 160)
 # emmeans: Satterthwaite df for lmer models with ~20,000 observations (Kenward-Roger is infeasible at this size and
 # coincides with Satterthwaite for balanced split-plot designs)
-emm_options(lmer.df = "satterthwaite", lmerTest.limit = 30000, pbkrtest.limit = 0)
+emm_options(lmer.df = "satterthwaite", lmerTest.limit = 40000, pbkrtest.limit = 0, rg.limit = 50000)
 
 # relevance threshold of the plan: an effect below 10 % (ratio 0.91 ... 1.10) is negligible
 REL_RATIO <- 1.10
@@ -66,7 +69,8 @@ REL_LOG10 <- log10(REL_RATIO)
 
 # ---- factor levels (fixed order = fixed colours) ---------------------------------------------------------------------
 LEV <- list(
-  texture   = c("speckle", "DSC_0012", "DSC_0083"),
+  texture   = c("speckle", "DSC_0012", "DSC_0083", "beam_nat", "beam_led"),   # S, C1, C2, C3, C4 (textures not in
+                                                                           # the data are dropped in 01_prepare.R)
   noise     = c("0", "2"),
   load      = c("UT", "PB", "DC"),
   level     = c("0.005", "0.02"),

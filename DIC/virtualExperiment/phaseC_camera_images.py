@@ -32,7 +32,8 @@ sys.path.insert(0, os.path.join(ROOT, "star"))
 import phaseC_driver as drv      # noqa: E402  (design, seeds; itom import inside is optional)
 import camera_model as cm        # noqa: E402
 
-OUT = os.path.join(ROOT, "camera_images")
+import phaseC_textures_v2 as tv2  # noqa: E402  (independent concrete regions, version 2)
+OUT = os.path.join(ROOT, "camera_images" + drv.VERSION)
 NEF_DIR = os.path.join(os.path.dirname(os.path.abspath(ROOT)), "Statistics", "Images_Beam")
 N = drv.N
 S_SPECKLE, S_PHOTO, G, MARGIN = 4, 2, 4, 8
@@ -127,6 +128,9 @@ def scene_for(block, texture, rep):
     rng = np.random.default_rng(drv.seed("tex_%d_%s_%d" % (block, texture, rep)))
     if texture == "speckle":
         return cm.make_scene(N, N, S=S_SPECKLE, seed=int(rng.integers(1, 2 ** 31 - 1)), margin=MARGIN, **SPECKLE), {}
+    if drv.VERSION:
+        crop, info = tv2.scene_source(texture, rep, lowpass=drv.VERSION.endswith("_lp"))   # fixed region, gain
+        return cm.scene_from_image(crop, S_PHOTO, margin=MARGIN), info
     win = PHOTO_WINDOWS[texture]
     size = (N + 2 * MARGIN) * S_PHOTO
     oy = int(rng.integers(win["y"][0], win["y"][1] + 1))
@@ -152,9 +156,11 @@ def main():
     man_path = os.path.join(OUT, "manifest.json")
     manifest = json.load(open(man_path)) if os.path.exists(man_path) else {}
     manifest["settings"] = dict(S_speckle=S_SPECKLE, S_photo=S_PHOTO, G=G, margin=MARGIN, speckle=SPECKLE,
-                                photo_gain=PHOTO_GAIN, photo_windows=PHOTO_WINDOWS, N=N)
+                                photo_gain=PHOTO_GAIN, photo_windows=PHOTO_WINDOWS, N=N,
+                                version=drv.VERSION, regions=tv2.REGIONS if drv.VERSION else None,
+                                target_mean=tv2.TARGET_MEAN if drv.VERSION else None)
     t0 = time.time()
-    for block in (1, 2):
+    for block in ((1,) if drv.VERSION.endswith("_lp") else (1, 2)):      # aliasing test: block 1 only
         d = os.path.join(OUT, "b%d" % block)
         os.makedirs(d, exist_ok=True)
         pairs = drv.design(block)

@@ -12,7 +12,10 @@ scripts <- c("01_prepare.R", "02_descriptive.R", "03_block1_bias.R", "04_block2_
 for (s in scripts) {
   cat("\n==========", s, "==========\n")
   t0 <- Sys.time()
-  source(s, echo = FALSE, local = new.env())
+  if (s == "07_decomposition.R") {        # optional: needs py/phaseC_pointwise.py output, not used in the paper
+    r <- try(source(s, echo = FALSE, local = new.env()))
+    if (inherits(r, "try-error")) { cat("07_decomposition.R skipped\n"); next }
+  } else source(s, echo = FALSE, local = new.env())
   cat(sprintf("%s finished in %.0f s\n", s, as.numeric(difftime(Sys.time(), t0, units = "secs"))))
 }
 source("00_setup.R")
